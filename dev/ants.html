@@ -1,0 +1,54 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;overflow:hidden}</style><canvas id=c></canvas><script type=module>
+// Ants and creatures in a stand-in garden. ?set=nest|lawn|spider|beetle|raid|peck|crowd&map=lawn&d=20&x=0&t=-5
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Sim } from '/src/sim/sim.js';
+import { Bot } from '/src/sim/bot.js';
+import { Rig } from '/src/render/camera.js';
+import { groundH, NEST_D } from '/src/render/space.js';
+import { Ants } from '/src/render/ants.js';
+import { Creatures } from '/src/render/creatures.js';
+import { NW, NH, WX, DEPTH } from '/src/sim/constants.js';
+import { Stage } from '/src/render/stage.js';
+const Q = new URLSearchParams(location.search), num = (k, d) => (Q.has(k) ? +Q.get(k) : d), set = Q.get('set') || 'nest', W = innerWidth, H = innerHeight;
+const sim = new Sim({ map: Q.get('map') || (set === 'peck' ? 'oak' : 'lawn'), seed: 3 }), bot = new Bot(sim, 1), days = num('days', set === 'nest' ? 8 : 0);
+while (sim.day < days + 1 && sim.phase === 'play') { bot.step(1 / 30); sim.step(1 / 30); }
+const u = sim.map.up ? 1 : -1;
+if (set === 'crowd') while (sim.ants.length < 300) { const a = sim.spawnAnt(sim.ants.length % 4, 0, 0); a.zone = 0; a.x = (Math.random() - .5) * 44; a.y = 2 + Math.random() * 30; a.carry = a.id % 3 ? null : { k: 'food', look: a.id % 5 }; a.st = 'scout'; a.tm = 99; a.sx = null; }
+const near = (n, x, y, r, job = 3) => { for (let i = 0; i < n; i++) { const g = i / n * 6.28 + .4, a = sim.spawnAnt(job, 0, 0); a.zone = 0; a.x = x + Math.cos(g) * r * (1 + (i % 3) * .2); a.y = y + Math.sin(g) * r * (1 + (i % 3) * .2); a.h = g + Math.PI; a.st = 'x'; } };
+if (set === 'spider') { sim.t = 40 * 30.8; sim.threats.addSpider(); const b = sim.threats.big[0]; b.x = num('sx', 3); b.y = num('sy', 6); b.h = num('sh', -2.6); b.st = 'sit'; b.bite = num('bite', 0); b.nerve = num('nerve', 1); b.cd = num('cd', 99); near(7, b.x - 3.4, b.y - 2.2, 1.6); }
+if (set === 'beetle') { sim.threats.addBeetle(); const b = sim.threats.big[0]; b.x = 1; b.y = 7; b.h = num('sh', Math.PI + .3); b.st = 'sit'; b.nerve = num('nerve', 1); b.bite = num('bite', 0); b.cd = 99; near(4, b.x - 2.6, b.y - .4, .7); }
+if (set === 'raid') { const q = sim.nest.rooms[1]; for (let i = 0; i < 5; i++) { sim.threats.addFoe('raid', i % 3, 1, q.cx + 1 + i * .8, sim.nest.floorY(q), { gap: 0 }); const a = sim.spawnAnt(3, q.cx - i * .8, sim.nest.floorY(q)); a.st = 'x'; } sim.nest.waterY = -9.6; }
+if (set === 'peck') { sim.threats.startPeck(2); const p = sim.threats.peck; p.st = Q.get('st') || 'knock'; p.beat = num('beat', 0); p.t = num('pt', 5.3); }
+if (Q.has('swap')) for (const a of sim.ants) { a.st = 'swap'; a.tm = 9; a.want = 1; }
+if (Q.has('royal')) for (let i = 0; i < 5; i++) sim.spawnAnt(4, sim.queen.x + 1.5 + i * .5, sim.queen.y);
+if (Q.has('water')) { sim.nest.waterY = num('water'); for (const a of sim.ants) if (a.zone === 1 && a.y < sim.nest.waterY) a.wet = 1; }
+const pre = { nest: [0, -8, 20], lawn: [0, 8, 20], crowd: [0, 12, 30], spider: [0, 4.5, 15], beetle: [0, 7, 9], raid: [11, -7, 10], peck: [12, 9, 24] }[set], run = !Q.has('still') && !['spider', 'beetle', 'raid', 'peck'].includes(set), N = num('n', 40);
+if (Q.has('stage')) { // the real garden round them
+  const st = new Stage(c, { quality: Q.get('q') || 'high', shots: true }); st.load(sim); st.rig.jump(num('x', pre[0]), num('t', pre[1]), num('d', pre[2])); st.view.night = num('night', 0);
+  window.go = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { if (run) sim.update(dt); st.update(dt); } st.render(); }; go(N); console.warn(JSON.stringify({ ants: sim.ants.length, stats: st.m.ants.stats, cre: st.m.creatures.stats, tris: st.renderer.info.render.triangles, calls: st.renderer.info.render.calls })); Object.assign(window, { sim, st, THREE }); window.__ready = true;
+} else {
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true }); r.setSize(W, H); r.shadowMap.enabled = !Q.has('noshadow'); r.toneMapping = THREE.NeutralToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(set === 'spider' ? 0xc06a55 : 0x9fdcc0); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; s.environmentIntensity = set === 'spider' ? .25 : .45;
+const sun = new THREE.DirectionalLight(set === 'spider' ? 0xb8b4ff : 0xfff0d8, 2); sun.position.set(-8, 16, 14); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, far: 60 }); s.add(sun, sun.target, new THREE.HemisphereLight(0xffffff, 0x9a6a50, set === 'spider' ? .5 : .8));
+{ // ground
+  const g = new THREE.PlaneGeometry(64, 38, 128, 76), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = 19 - p.getY(i); p.setXYZ(i, x, groundH(sim.map, x, d, sim.spoil), -u * -d); } if (!sim.map.up) { for (let i = 0; i < g.index.count; i += 3) { const a = g.index.getX(i); g.index.setX(i, g.index.getX(i + 1)); g.index.setX(i + 1, a); } } g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: set === 'spider' ? 0x2a7a63 : 0x43b56b, roughness: .95, side: THREE.DoubleSide })); m.receiveShadow = true; s.add(m);
+}
+{ // cut face with the dug shape punched out, and the back wall behind it
+  const D = new Uint8Array(NW * NH * 4); for (let i = 0; i < NW * NH; i++) { const o = sim.nest.D[i]; D[i * 4] = 170; D[i * 4 + 1] = 62; D[i * 4 + 2] = 58; D[i * 4 + 3] = o || (sim.map.halfWidth && Math.abs(sim.nest.fx(i % NW)) > sim.map.halfWidth(sim.nest.fy((i / NW) | 0))) ? 0 : 255; }
+  const t = new THREE.DataTexture(D, NW, NH); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(WX * 2, DEPTH), new THREE.MeshStandardMaterial({ map: t, alphaTest: .5, roughness: .9 })); f.position.y = u * DEPTH / 2; s.add(f);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(sim.map.halfWidth ? 26 : WX * 2, DEPTH), new THREE.MeshStandardMaterial({ color: 0xf08a4b, roughness: .9 })); b.position.set(0, u * DEPTH / 2, -NEST_D); b.receiveShadow = true; s.add(b);
+  for (const q of sim.nest.rooms) { const m = new THREE.Mesh(new THREE.BoxGeometry(q.rx * 1.6, .1, NEST_D), new THREE.MeshStandardMaterial({ color: 0xe07845, roughness: .9 })); m.position.set(q.cx, sim.nest.floorY(q) - .1, -NEST_D / 2); m.receiveShadow = true; s.add(m); }
+}
+const rig = new Rig(); rig.setMap(sim.map); rig.cam.aspect = W / H; rig.cam.updateProjectionMatrix();
+rig.jump(num('x', pre[0]), num('t', pre[1]), num('d', pre[2]));
+sun.position.x += rig.x; sun.target.position.set(rig.x, rig.t < 0 ? rig.t : 0, rig.t > 0 ? -rig.t : 0); sun.position.add(sun.target.position); sun.target.updateMatrixWorld();
+const ctx = { scene: s, map: sim.map, sim, renderer: r, quality: Q.get('q') || 'high' }, A = new Ants(ctx), C = new Creatures(ctx);
+const view = { time: 3, dt: 1 / 60, camera: rig.cam, rig, lawnness: 1, night: 0, storm: 0, dist: rig.d, px: 40, quality: ctx.quality };
+window.go = (n, run = true, dt = 1 / 60) => { let ms = 0; for (let i = 0; i < n; i++) { rig.update(dt); view.time += dt; view.dt = dt; view.dist = rig.d; view.px = H / (2 * Math.tan(rig.cam.fov * .00873) * rig.d); if (run) sim.update(dt); const t = performance.now(); A.update(sim, view, dt); C.update(sim, view, dt); ms += performance.now() - t; } return ms / n; };
+const ms = go(N, run); r.render(s, rig.cam);
+console.warn(JSON.stringify({ ants: sim.ants.length, cpuMs: +ms.toFixed(3), stats: A.stats, cre: C.stats, tris: r.info.render.triangles, calls: r.info.render.calls }));
+Object.assign(window, { sim, A, C, view, rig, s, r }); window.__ready = true; }
+</script>

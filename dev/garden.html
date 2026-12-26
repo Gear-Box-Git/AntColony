@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Garden bench</title><style>body{margin:0;background:#222}pre{position:fixed;left:8px;bottom:4px;color:#fff;font:12px monospace;margin:0;text-shadow:0 1px 2px #000}</style><canvas id="c"></canvas><pre id="p"></pre>
+<script type="module">
+// Garden bench. ?map=lawn|oak|greenhouse|house &day=22 &tod=.3 &x=0 &t=12 (camera along the ground, minus = into the soil; signs flip on up maps) &d=22
+// &storm=1 &night=1 &picnic=1 &mower=-5 &pass=0 &fill=.6 &spoil=80 &all=1 (every food in a row) &q=high|medium|low &frames=2 &live=1 &only=1 (garden and food only)
+import { Stage } from '/src/render/stage.js'; import { Sim } from '/src/sim/sim.js'; import { DAY, ITEMS } from '/src/sim/constants.js';
+const Q = new URLSearchParams(location.search), n = (k, d) => (Q.has(k) ? +Q.get(k) : d), map = Q.get('map') || 'lawn';
+const st = new Stage(document.getElementById('c'), { quality: Q.get('q') || 'high', shots: true }), sim = new Sim({ map, seed: n('seed', 3) }); st.renderer.setPixelRatio(1);
+sim.t = (n('day', 22) - 1 + n('tod', .3)) * DAY; sim.spoil = n('spoil', 60); if (n('picnic', 0)) sim.startPicnic(); if (map === 'house' && n('picnic', 0)) sim.startFeast();
+if (n('all', 0)) { sim.sources = []; Object.keys(ITEMS).forEach((k, i) => sim.addSource(k, -16 + (i % 5) * 7.2 + n('ox', 0), 9 + Math.floor(i / 5) * 6.5)); }
+if (Q.has('fill')) for (const s of sim.sources) s.amt = s.max * n('fill', 1);
+if (Q.has('mower')) sim.threats.mower = { k: map === 'house' ? 'vac' : 'mower', x: n('mower', 0), dir: n('pass', 0) % 2 ? -1 : 1, pass: n('pass', 0), lanes: map === 'house' ? [8, 18, 28] : [10, 25], w: map === 'house' ? 9 : 15, v: map === 'house' ? 9 : 14, hit: 0 };
+if (n('storm', 0)) sim.wx = { t: 'storm', left: 50, k: 1 };
+st.load(sim); st.rig.jump(n('x', 0), n('t', map === 'oak' || map === 'house' ? -13 : 13), n('d', 22)); st.view.storm = n('storm', 0); st.view.time = 20;
+const t0 = performance.now(), fr = n('frames', 2), step = () => { st.update(1 / 30); if (Q.has('night')) { st.view.night = n('night', 0); } st.render(); };
+for (let i = 0; i < fr; i++) step(); if (n('live', 0)) { let l = performance.now(); const f = (t) => { const d = Math.min(.05, (t - l) / 1000); l = t; sim.t += d * n('speed', 0); st.update(d); st.render(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+const I = st.renderer.info.render; document.getElementById('p').textContent = Q.has('info') ? `calls ${I.calls} tris ${I.triangles} programs ${st.renderer.info.programs.length} ${(performance.now() - t0 | 0)}ms` : ''; console.log(I.calls, I.triangles); window.st = st; window.sim = sim; window.__info = [I.calls, I.triangles]; window.__ready = true;
+</script>

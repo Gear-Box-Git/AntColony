@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>body{margin:0;overflow:hidden;background:#222}canvas{position:fixed;inset:0;width:100%;height:100%}</style><canvas id=c></canvas><div id=ui></div><script type=module>
+// ?stage=takeoff|choose|home|skill|winter|sorry &n=9 &lost=1 &map=lawn &t=seconds into the stage &sent=oak:3,greenhouse:4 &home=oak|stay &skill=claws &food=62 &ants=120 &live=1 &q=low
+import * as THREE from 'three';
+import { FlightShow } from '/src/render/flight.js';
+import { MAPS } from '/src/sim/maps.js';
+const q = new URLSearchParams(location.search), g = (k, d) => (q.has(k) ? (isNaN(+q.get(k)) ? q.get(k) : +q.get(k)) : d);
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping; r.setPixelRatio(g('dpr', 1)); r.setSize(innerWidth, innerHeight);
+const n = g('n', 9), lost = !!g('lost', 0), stage = g('stage', 'takeoff'), map = MAPS[g('map', 'lawn')], day = g('day', lost ? 47 : 60);
+const sim = { map, day, season: day > 40 ? 2 : day > 20 ? 1 : 0, princesses: n, workers: g('ants', 120), food: g('food', 62), level: g('level', 'normal'), year: g('year', 1), skills: {}, queen: { x: 0, y: -9, hp: 0 }, nest: { waterY: g('water', -99) }, threats: { foes: [] },
+  stats: { born: 212, brought: 1840, dug: 566, beaten: 9, painted: 84, lost: 14, eaten: 1500, stolen: 3, days: day, sealed: 1 } };
+for (const k of String(g('has', '')).split(',').filter(Boolean)) sim.skills[k] = 1;
+const log = (window.log = []), show = (window.show = new FlightShow(r, { uiRoot: ui, quality: g('q', 'high'), audio: { ui: (n) => log.push(n), event: (e) => log.push(e.type) } }));
+show.onDone = (o) => { window.result = o; console.log('done', JSON.stringify(o)); }; show.start({ sim, lost });
+const run = (s) => { for (let i = 0; i < s * 30; i++) show.update(1 / 30); }; window.run = run; window.draw = () => show.render();
+if (stage !== 'takeoff' && stage !== 'sorry') {
+  if (n) { show.skip(); const sent = String(g('sent', stage === 'choose' ? '' : 'oak:3,greenhouse:4,house:2')); if (sent) for (const p of sent.split(',')) { const [id, k] = p.split(':'); for (let i = 0; i < +k; i++) show.send(id); } if (stage !== 'choose') { show.evenly(); show.next(); } } else show.next();
+  if (['skill', 'winter'].includes(stage) && n) { show.pick(g('home', 'oak')); show.next(); if (stage === 'winter' && show.stage === 'skill') { show.learn(g('skill', 'claws')); show.next(); } }
+} else if (stage === 'sorry') show.next();
+run(g('t', stage === 'takeoff' ? 4 : stage === 'winter' ? 7 : 5)); show.render(); console.warn(show.stage, 'tris', r.info.render.triangles, 'calls', r.info.render.calls);
+addEventListener('resize', () => { r.setSize(innerWidth, innerHeight); show.resize(innerWidth, innerHeight); show.render(); });
+if (g('live', 0)) { let a = performance.now(); const f = (t) => { show.update((t - a) / 1000); a = t; show.render(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+document.fonts.load('20px "Bagel Fat One"').then(() => document.fonts.ready).then(() => setTimeout(() => (window.__ready = true), 700));
+</script>

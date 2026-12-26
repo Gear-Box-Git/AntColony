@@ -1,0 +1,49 @@
+// Every symbol in the interface, drawn by hand as inline SVG so they stay crisp at any size.
+export const COL = { gather: '#ffcf1f', guard: '#ff5d8f', dig: '#35cdbb', keep: '#c3b2ff', nurse: '#f8a072', ink: '#3b1024', cream: '#fff6ec', berry: '#e5203f', dew: '#ffab12', mush: '#2fc4b4', purple: '#7a55d6', rain: '#5aa9e0', leaf: '#2f9e4f' };
+export const BRUSH = [
+  { id: 'gather', name: 'Gather', color: COL.gather, icon: 'arrow' }, { id: 'guard', name: 'Guard', color: COL.guard, icon: 'shield' },
+  { id: 'dig', name: 'Dig', color: COL.dig, icon: 'down' }, { id: 'keep', name: 'Keep out', color: COL.keep, icon: 'cross' },
+];
+export const JOBC = [COL.nurse, COL.dig, COL.gather, COL.guard];
+
+const I = COL.ink, line = (d, w = 3) => `<path d="${d}" fill="none" stroke="${I}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const rays = [0, 45, 90, 135, 180, 225, 270, 315].map((a) => `<rect x="10.7" y="0.6" width="2.6" height="4.8" rx="1.1" transform="rotate(${a} 12 12)"/>`).join('');
+const cloud = (c, y = 0) => `<path transform="translate(0 ${y})" fill="${c}" d="M6.6 14.6a4.6 4.6 0 0 1-.5-9.1A6 6 0 0 1 17.4 4a5.4 5.4 0 0 1 .4 10.6z"/>`;
+const berry = `<path fill="${COL.berry}" d="M12 6.2c5.4-1.6 9 1.4 8.4 6.6-.5 5-4 9-8.4 9s-7.900-4-8.400-9C3 7.600 6.600 4.600 12 6.200z"/><g fill="#ffb7a8" opacity=".9"><circle cx="8.500" cy="14.500" r=".8"/><circle cx="12" cy="12.500" r=".8"/><circle cx="15.600" cy="14.500" r=".8"/><circle cx="12" cy="17.300" r=".8"/></g><path fill="#fff" opacity=".28" d="M6 11c.2-2 1.400-3 2.800-3.200-.6 1.400-1.500 2.200-2.800 3.200z"/><path fill="${COL.leaf}" d="M12 7.600c-2.200.6-4.700.1-6-1.800 1.500-.7 2.700-.7 3.700-.3-.2-1.200.1-2.300 1-3.300.8.5 1.200 1.100 1.300 1.700.2-.7.7-1.300 1.400-1.700.9 1 1.100 2.100.9 3.300 1-.4 2.200-.4 3.700.3-1.300 1.900-3.800 2.400-6 1.800z"/>`;
+const drop = (c, x = 0, y = 0, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="${c}" d="M12 1.800c4 5.200 7.200 8.700 7.200 12.700a7.200 7.200 0 0 1-14.400 0C4.800 10.500 8 7 12 1.800z"/><path fill="#fff" opacity=".55" d="M8.300 13.600c-.5 2.400.7 4.300 2.700 5-3 .3-5-2-4.600-4.700z"/></g>`;
+const shield = (c) => `<path fill="${c}" d="M12 2.200c2.700 1.800 5.400 2.600 8.300 2.700.5 7.800-2 13.600-8.300 16.900C5.700 18.500 3.200 12.700 3.700 4.900 6.600 4.800 9.300 4 12 2.200z"/>`;
+const warn = `<path fill="${COL.guard}" d="M10.300 3.400 1.900 18.300A2 2 0 0 0 3.600 21.300h16.800a2 2 0 0 0 1.700-3L13.700 3.400a2 2 0 0 0-3.400 0z"/><rect x="10.700" y="8.300" width="2.600" height="6.800" rx="1.300" fill="#fff"/><circle cx="12" cy="17.700" r="1.500" fill="#fff"/>`;
+
+const S = {
+  sun: `<g fill="${COL.dew}">${rays}<circle cx="12" cy="12" r="5.400"/></g>`,
+  moon: `<path fill="#7c66dc" d="M14.500 1.700A10.300 10.300 0 1 0 22 16.200 9.300 9.300 0 0 1 14.500 1.700z"/>`,
+  cloud: cloud('#8fb9d8', 3.500), rain: cloud(COL.rain, -.5) + `<g stroke="${COL.rain}" stroke-width="2.200" stroke-linecap="round"><path d="M7.500 17l-1.300 4M12 17l-1.300 4M16.500 17l-1.300 4"/></g>`,
+  food: berry, dew: drop(COL.dew),
+  shroom: `<path fill="#f3dcc0" d="M9.300 11h5.400l.9 9.500a1.600 1.600 0 0 1-1.600 1.700h-4a1.600 1.600 0 0 1-1.600-1.700z"/><path fill="${COL.mush}" d="M12 2.300c5.900 0 10 4 10.300 8.900.1 1.400-1 1.900-2.300 1.900H4c-1.300 0-2.400-.5-2.300-1.900C2 6.300 6.100 2.300 12 2.300z"/>`,
+  arrow: line('M4.500 12h14M13 6.300 18.800 12 13 17.700'), down: line('M12 4.500v14M6.300 13 12 18.800 17.700 13'), cross: line('M6 6l12 12M18 6 6 18'), shield: shield(I), guard: shield(COL.guard),
+  crown: `<path fill="${COL.dew}" d="M2.600 6.200 7.300 10 12 3.700 16.700 10l4.700-3.800-1.500 12.600a1.200 1.200 0 0 1-1.200 1H5.300a1.200 1.200 0 0 1-1.200-1z"/>`,
+  egg: `<g fill="#fffaf3" stroke="#c9a4b0" stroke-width="1.500"><ellipse cx="15.300" cy="12.600" rx="5.800" ry="7.300" fill="#ffe2cc"/><ellipse cx="8.600" cy="12" rx="5.800" ry="7.300" fill="#fffaf3" fill-opacity=".85"/></g>`,
+  warn, mower: `<path fill="${COL.berry}" d="M3 10.500h11.500l3 3.500v3.500H2.500z"/><rect x="5" y="7.500" width="6" height="3.500" rx="1" fill="${I}"/>${line('M17 14 21.500 4.500h-2.600', 2)}<circle cx="5.700" cy="18.300" r="2.900" fill="${I}"/><circle cx="15" cy="18.300" r="2.900" fill="${I}"/><circle cx="5.700" cy="18.300" r="1" fill="#fff"/><circle cx="15" cy="18.300" r="1" fill="#fff"/>`,
+  bird: `<path fill="${COL.berry}" d="M5 9C5 3.800 9.500 1.800 13 3.200c-1.500 1-2 2-2 3z"/><circle cx="9.800" cy="11" r="6.600" fill="#2b2740"/><path fill="#f6e9d8" d="M6 13.500c2 3 5.500 3.500 8.500 1-1.300 4.500-7 5-8.500-1z"/><path fill="${COL.dew}" d="M15.700 8.800 23.300 11.500l-7.600 2z"/><circle cx="11.700" cy="9.500" r="2" fill="#fff"/><circle cx="12.200" cy="9.500" r="1" fill="#000"/>`,
+  mould: `<circle cx="12" cy="13" r="8.300" fill="#8fae7a"/><g fill="#5f7f58"><circle cx="9" cy="11" r="2.200"/><circle cx="15" cy="14" r="2.800"/><circle cx="10" cy="17" r="1.500"/><circle cx="15" cy="8.500" r="1.300"/></g><g fill="#c7d9b2"><circle cx="5" cy="7" r="1.500"/><circle cx="19.500" cy="6" r="1.900"/><circle cx="21" cy="12" r="1"/></g>`,
+  dig: `<path fill="${COL.gather}" d="M12 5.500c5 0 8.200 3.500 8.500 8.700h-17C3.800 9 7 5.500 12 5.500z"/><rect x="1.500" y="13.500" width="21" height="3.800" rx="1.900" fill="#eda70f"/><circle cx="12" cy="9.700" r="2" fill="#fff"/>`,
+  leaf: `<g fill="${COL.leaf}"><ellipse cx="12" cy="6.800" rx="4" ry="5"/><ellipse cx="7" cy="14" rx="4" ry="5" transform="rotate(-110 7 14)"/><ellipse cx="17" cy="14" rx="4" ry="5" transform="rotate(110 17 14)"/></g>${line('M12 13v8.500', 2)}`,
+  pause: `<rect x="6" y="5" width="4.400" height="14" rx="1.800" fill="${I}"/><rect x="13.600" y="5" width="4.400" height="14" rx="1.800" fill="${I}"/>`, play: `<path fill="${I}" d="M7.500 5.300v13.400c0 1 1 1.500 1.800 1L19.600 13a1.200 1.200 0 0 0 0-2L9.300 4.300c-.8-.5-1.800 0-1.800 1z"/>`,
+  menu: line('M5 7h14M5 12h14M5 17h14'), check: line('M5 12.800l4.600 4.600L19.200 7.500', 3.400), plus: line('M12 5v14M5 12h14', 3.400), minus: line('M5 12h14', 3.400), back: line('M14.500 5.500 8 12l6.500 6.500'), next: line('M9.500 5.500 16 12l-6.500 6.500'),
+  gear: `<path fill="${I}" fill-rule="evenodd" d="M10.200 2h3.600l.6 2.800 2 .9 2.500-1.500 2.500 2.500-1.500 2.500.9 2 2.800.6v3.600l-2.800.6-.9 2 1.500 2.500-2.500 2.500-2.500-1.500-2 .9-.6 2.800h-3.600l-.6-2.800-2-.9-2.500 1.500-2.500-2.500 1.500-2.500-.9-2L.4 15.400v-3.600l2.800-.6.900-2L2.600 6.700l2.500-2.500 2.500 1.500 2-.9zM12 8.800a4.200 4.200 0 1 0 0 8.400 4.200 4.200 0 0 0 0-8.400z" transform="translate(0 -1) scale(.98)"/>`,
+  lock: `<rect x="4.500" y="10" width="15" height="11.500" rx="3" fill="${I}"/>${line('M8 10V7.500a4 4 0 0 1 8 0V10', 2.600)}<circle cx="12" cy="15.500" r="1.800" fill="#fff"/>`,
+  star: `<path fill="${COL.dew}" d="M12 2.200l2.900 6.200 6.800.8-5 4.700 1.300 6.700-6-3.300-6 3.300 1.300-6.700-5-4.700 6.800-.8z"/>`,
+  book: `<path fill="${COL.dig}" d="M12 6C9.500 4 6 3.600 2.800 4v14.500c3.200-.4 6.700 0 9.200 2z"/><path fill="#6fe0d3" d="M12 6c2.500-2 6-2.400 9.200-2v14.500c-3.200-.4-6.700 0-9.200 2z"/>`,
+  hand: `<path fill="#fff" stroke="${I}" stroke-width="1.700" stroke-linejoin="round" d="M8.200 12.700V4.300a1.900 1.900 0 0 1 3.800 0v5.200l5.700 1.300c1.700.4 2.700 1.700 2.500 3.500l-.7 4.700a3.700 3.700 0 0 1-3.600 3.100h-4.100c-1.300 0-2.400-.6-3.100-1.600L4.500 15a1.900 1.900 0 0 1 2.900-2.500z"/>`,
+  full: line('M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15', 2.600), clock: `<circle cx="12" cy="12" r="9" fill="none" stroke="${I}" stroke-width="2.600"/>${line('M12 7v5.200l3.300 2', 2.600)}`,
+  ant: `<g fill="#c9202c"><ellipse cx="5.500" cy="12" rx="4.600" ry="3.900"/><ellipse cx="11.700" cy="12.500" rx="2.700" ry="2.200"/><circle cx="17.600" cy="11" r="4.200"/></g><circle cx="19" cy="10.300" r="1.700" fill="#fff"/><circle cx="19.500" cy="10.400" r=".85" fill="#111"/>${line('M9.500 14 8 18.500M12 14.500v4.200M14 14l2 4.400M17 7.300 16 4M19.500 7.600 21.500 4.500', 1.400)}`,
+};
+export const icon = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${S[n] || S.warn}</svg>`;
+
+/** A small side-view ant for the illustrations. Faces right. */
+export function ant(x, y, s = 1, o = {}) {
+  const c = o.c || '#d3222e', d = o.d || '#8a1524', l = '#4a1a22', f = o.flip ? -1 : 1;
+  const hat = { helmet: `<path d="M23-15c0-6 4-9 9-9s9 3 9 9z" fill="#ffcf1f"/><rect x="21" y="-16.500" width="23" height="3.500" rx="1.700" fill="#eda70f"/>`, acorn: `<path d="M21-13c0-7 4.500-11 11-11s11 4 11 11z" fill="#a8672a"/><rect x="30.500" y="-28" width="3" height="5" rx="1.500" fill="#7a4517"/>`, leaf: `<path d="M20-15c5-8 16-9 23-3-6 5-16 7-23 3z" fill="#2fae54"/>`, daisy: `<g fill="#fff">${[0, 60, 120, 180, 240, 300].map((a) => `<ellipse cx="32" cy="-25" rx="3" ry="4.500" transform="rotate(${a} 32 -19)"/>`).join('')}</g><circle cx="32" cy="-19" r="3" fill="#ffb21a"/>`, crown: `<path d="M22-15l-2-12 6 5 5-8 5 8 6-5-2 12z" fill="#ffb21a"/>` }[o.hat] || '';
+  const carry = o.carry ? `<circle cx="50" cy="-3" r="7" fill="${o.carry}"/>` : '';
+  return `<g transform="translate(${x} ${y}) scale(${s * f} ${s})"><g stroke="${l}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M0 5-8 1-12 18M4 6 2 10 2 19M8 5 14 1l6 17M34-12 38-26 46-30M28-13 28-28 34-34"/></g><ellipse cx="-20" cy="-2" rx="18" ry="14" fill="${c}"/><path d="M-24-15.500q-5 13 0 27M-14-15q-4 13 0 26" stroke="${d}" stroke-width="4" fill="none" opacity=".8"/><ellipse cx="-24" cy="-8" rx="7" ry="3" fill="#fff" opacity=".35"/><ellipse cx="6" cy="1" rx="10" ry="7.500" fill="${c}"/><circle cx="31" cy="-4" r="14" fill="${c}"/>${hat}<circle cx="37" cy="-6" r="6" fill="#fff"/><circle cx="39" cy="-6" r="3.200" fill="#160a10"/><circle cx="40" cy="-7.500" r="1" fill="#fff"/>${carry}</g>`;
+}

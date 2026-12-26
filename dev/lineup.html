@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;overflow:hidden}</style><canvas id=c></canvas><script type=module>
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeAnt, itemGeometry } from '/src/render/antmodel.js';
+const q = new URLSearchParams(location.search), W = innerWidth, H = innerHeight, set = q.get('set') || 'cast', T = +(q.get('t') || 1);
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true }); r.setSize(W, H); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NeutralToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(0xffd21e); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), .04).texture; s.environmentIntensity = .42;
+const g = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0xffc800, roughness: 1, envMapIntensity: .3, emissive: 0xffb400, emissiveIntensity: .25 })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g);
+const L = new THREE.DirectionalLight(0xfff2dc, 1.7); L.position.set(-3, 7, 4); L.castShadow = true; L.shadow.mapSize.set(2048, 2048); Object.assign(L.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); L.shadow.radius = 6; s.add(L, new THREE.HemisphereLight(0xffffff, 0xffc060, .35));
+const cam = new THREE.PerspectiveCamera(24, W / H, .1, 100);
+const put = (o, x, z, a, an = {}) => { const m = makeAnt({ seed: .37, ...o }); m.position.set(x, 0, z); m.rotation.y = a; m.animate(T, { ...an }); s.add(m); return m; };
+if (set === 'cast') { // same framing as the concept stills, two rows of three
+  const A = -.62, d = +(q.get('low') || 0) ? 'low' : 'high';
+  put({ job: 'queen', detail: d }, -2.75, -1.3, A); put({ job: 'nurse', detail: d }, .1, -1.0, A); put({ job: 'digger', detail: d }, 2.3, -1.0, A);
+  put({ job: 'forager', detail: d }, -2.4, 1.3, A); put({ job: 'guard', detail: d }, 0, 1.3, A); put({ job: 'princess', detail: d }, 2.3, 1.3, A);
+  cam.position.set(0, 3.1, 9.6); cam.lookAt(0, .5, 0);
+} else if (set === 'one') { const j = q.get('job') || 'nurse'; put({ job: j, detail: q.get('low') ? 'low' : 'high', carry: q.get('carry') ?? undefined, rival: q.get('rival') ? +q.get('rival') : undefined }, 0, 0, +(q.get('a') || -.8), { walk: +(q.get('walk') || 0), fly: +(q.get('fly') || 0), flip: +(q.get('flip') || 0), perk: +(q.get('perk') || 0), jaw: +(q.get('jaw') || 0), look: +(q.get('look') || 0) }); const k = j === 'queen' ? 1.8 : 1; cam.position.set(0, 1.35 * k, 4.4 * k); cam.lookAt(0, .38 * k, 0); }
+else if (set === 'carry') { [0, 1, 2, 3, 4, 5, 6, 7, 'grain', 'larva', 'egg', 'pupa'].forEach((l, i) => { put({ job: ['forager', 'digger', 'nurse'][i >> 2], carry: l, detail: i % 5 === 4 ? 'low' : 'high' }, (i % 4) * 1.9 - 2.9, (i >> 2) * 1.8 - 1.8, -.5, { walk: 1 }); const g = itemGeometry(l); const m = new THREE.Mesh(g.geometry, g.material); m.position.set((i % 4) * 1.9 - 2.2, .16, (i >> 2) * 1.8 - 1.1); s.add(m); }); cam.position.set(0, 4.2, 11.5); cam.lookAt(0, .3, 0); }
+else if (set === 'pose') { put({ rival: 0, job: 'rival' }, -2.6, -1, Math.PI + .3, { walk: 1 }); put({ rival: 1, job: 'rival' }, -.4, -1, .3, { jaw: 1 }); put({ rival: 2, job: 'rival' }, 2, -1, -.4, { walk: .6 }); put({ job: 'guard' }, -2.4, 1.2, -.3, { flip: 1 }); put({ job: 'princess' }, 0, 1.2, -.3, { fly: 1 }).position.y = .5; put({ job: 'forager' }, 2.3, 1.2, -1.4, { perk: 1 }); cam.position.set(0, 3.1, 11.5); cam.lookAt(0, .5, 0); }
+r.render(s, cam); console.warn('tris', r.info.render.triangles, 'calls', r.info.render.calls); window.__ready = true;
+</script>
