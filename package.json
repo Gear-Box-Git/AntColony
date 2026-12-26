@@ -10,10 +10,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "balance": "node tools/balance.js",
     "app": "vite build && electron .",
-    "dist": "vite build && electron-builder --win"
+    "dist": "vite build && electron-builder --win --publish never"
   },
   "devDependencies": {
     "@fontsource/bagel-fat-one": "^6.0.0",
@@ -22,5 +22,44 @@
     "electron-builder": "^26.18.0",
     "three": "^0.188.0",
     "vite": "^8.4.6"
+  },
+  "build": {
+    "appId": "garden.antcolony.game",
+    "productName": "Ant Colony",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "AntColony-${version}-windows.${ext}"
+    },
+    "portable": {
+      "artifactName": "AntColony-${version}.exe",
+      "unpackDirName": "AntColonyGame"
+    },
+    "compression": "normal"
   }
 }

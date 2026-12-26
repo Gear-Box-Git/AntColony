@@ -35,3 +35,15 @@ room {id,kind 'queen'|'nursery'|'larder'|'dew'|'farm'|'post',cx,cy,rx,ry,done,du
 sim.trails.nodes Map id -> {t scent 0..3,z zone,x,y,s strength 0..1,l links,fresh,door}
 sim.threats {big[] {k 'beetle'|'spider',x,y,h,v,r,nerve 0..1,hunger,st,n guards around,bite}, foes[] rival ants {rival 0..2,zone,x,y,h,v,hp,carry,face,hurt}, gaps[] rival tunnels, mower {k 'mower'|'vac',x,dir,lanes,pass,w}, peck woodpecker {x,y,side,room,st,beat,t}}
 sim.events[] is drained once a frame by main and handed to ui, audio and fx as {type, x, y, zone, ...}.
+
+## Sim notes added while balancing
+- `sim.digAt(zone, x, y)` turns a Dig stroke or tap into its meaning: returns `'plug'`/`'open'` (door), `'seal'` (rival gap) or null (plain soil).
+- `sim.shutIn` is true when nobody goes out (keep-out on the door, or the door being plugged). Ants already out come home.
+- `sim.save()` returns plain JSON, `Sim.load(o)` carries on exactly like the live game (tests prove it step for step). Everything derived is redone by `sim.settle()`; anything new that must survive a save goes in the `KEPT` list in sim.js. Do not hang extra properties on arrays such as `ant.path`.
+- `sim.nextYear(awake)` uses up `WINTER_NEED` (exported from sim.js, .35) food per sleeper on maps with a winter.
+- `sim.hauls` = [[fromRoom, toRoom]] for yellow strokes inside the nest. `sim.tips` also has entries for them (`zone 1`, ids starting with `h`).
+- Ant fields: `load` 0..3 bites in a digger's jaws while `st === 'bite'`, `at` 1 = standing where she wanted to be, `stuck`/`ox`/`oy`/`sst`/`fx`/`fy` belong to the walking code.
+- `sim.stats.unstuck` counts the walking safety net, `sim.lastStuck` says where. Both should stay near zero.
+- `propGap(map, prop, x, g)` in maps.js: distance to the edge of a prop, long and flat ones included.
+- Ants in one spot shuffle apart (`sim.elbows`), so do not rely on ants standing exactly on `tx, ty`.
+- An ant in water that stands still rises to `nest.waterY`; `wet` tells how long she has been in it.

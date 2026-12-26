@@ -18,10 +18,10 @@ export function computeAlerts(s) {
   }
   for (const b of T.big) {
     if (b.st === 'leave') continue;
-    if (b.k === 'spider') add('spider' + b.id, 90, 'guard', 'Hold the door', b.st === 'come' ? 'The garden spider is coming. Plug the door with Dig scent, or call 12 guards.' : s.plug.p >= .5 ? 'The door is plugged. She will give up at sunrise.' : `She leaves at sunrise, or when 12 guards surround her. You have ${b.n}.`, lawn(b.x, b.y));
+    if (b.k === 'spider') add('spider' + b.id, 90, 'guard', 'Hold the door', b.st === 'come' ? 'The garden spider is coming. Plug the door with Dig scent, or call 12 guards.' : s.plug.p >= .5 ? 'The door is plugged. She will give up at sunrise.' : `She leaves at sunrise, or when 12 guards surround her. ${b.n ? `${b.n} ${b.n === 1 ? 'is' : 'are'} there now.` : 'Nobody is there yet.'}`, lawn(b.x, b.y));
     else {
       const path = b.st !== 'come' || Math.hypot(b.x - b.tx, b.y - b.ty) < 9;
-      if (path) add('beetle' + b.id, 55, 'warn', 'A beetle is in the way', c[SOLDIER] < 8 ? `He flips anyone who comes close. Paint Keep out around him and the ants will walk round, or bring 8 guards. You have ${c[SOLDIER]}.` : `Bring 8 guards with a pink trail, or paint Keep out around him. There are ${b.n} with him now.`, lawn(b.x, b.y));
+      if (path) add('beetle' + b.id, 55, 'warn', 'A beetle is in the way', c[SOLDIER] < 8 ? `He flips anyone who comes close. Paint Keep out around him and the ants will walk round, or bring 8 guards. ${c[SOLDIER] ? `You have ${c[SOLDIER]}.` : 'You have no guards yet.'}` : `Bring 8 guards with a pink trail, or paint Keep out around him. ${b.n ? `${b.n} ${b.n === 1 ? 'is' : 'are'} with him now.` : 'Nobody has gone to him yet.'}`, lawn(b.x, b.y));
     }
   }
   if (s.wx.t === 'storm' && !s.map.up) add('storm', 88, 'rain', s.plug.p >= 1 ? 'The door is holding' : 'Water is coming in', s.plug.p >= 1 ? `The storm lasts another ${clock(s.wx.left)}. Low rooms may still be wet.` : s.plug.want ? 'Diggers are plugging the door. More diggers work faster.' : 'Paint Dig on the door to plug it. Nurses will carry the young upstairs.', nest(0, s.map.up ? 1 : -1));

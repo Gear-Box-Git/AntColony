@@ -110,7 +110,7 @@ export class Rooms {
   }
   young(sim, n, t) {
     const { egg: e, larva: l, pupa: u, crown: c } = this.p; e.begin(); l.begin(); u.begin(); c.begin(); const W = 0xffffff;
-    const B = this.box; for (const b of sim.brood) {
+    const B = this.box; for (const b of sim.brood) { if (b.by > 0) continue;
       if (b.x < B[0] || b.x > B[1] || b.y < B[2] || b.y > B[3]) continue;
       const h = hash(b.id, 1), roy = b.royal, held = b.by > 0, z = held ? -.62 : -.55 - h * .55, bob = b.y < n.waterY ? Math.sin(t * 2 + h * 9) * .06 : 0, lift = held ? .5 : -.05, sd = h > .5 ? 0 : Math.PI, x = b.x, y = b.y + bob + lift, k = roy ? 1.45 : 1; let top = 0, s;
       if (b.stage === 0) { s = (.34 + b.p * .05) * k; e.put(x, y + s * .34, z, s, s, s, .35 + (h - .5) * .7, h * 2, 0, roy ? 0xffdf8a : W); top = s * .66; }

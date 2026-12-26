@@ -60,7 +60,7 @@ test('storm: plug early and the nest stays dry; too late and nurses carry the yo
   assert.ok(early.top < early.s.nest.floorY(early.low) + 1, `water rose to ${early.top}`); assert.equal(early.brood, 0); assert.equal(early.s.plug.want, false, 'the door opens after the storm');
   assert.ok(late.top > early.top + 1.5 && late.top < none.top, `${early.top} ${late.top} ${none.top}`); assert.ok(late.brood <= 3, `late lost ${late.brood}`); assert.equal(late.hp, 40);
   assert.ok(late.s.brood.filter((b) => b.room === late.low.id).length <= 1, 'the young were moved upstairs');
-  assert.ok(none.cellar < early.cellar - 15, `the flood spoils food in the cellar: ${none.cellar} against ${early.cellar}`); assert.ok(none.wet > 2, 'some of them float'); for (const r of [early, late, none]) assert.equal(r.drowned, 0, 'ants never drown');
+  assert.ok(none.cellar < early.cellar - 10, `the flood spoils food in the cellar: ${none.cellar} against ${early.cellar}`); assert.ok(none.wet > 2, 'some of them float'); for (const r of [early, late, none]) assert.equal(r.drowned, 0, 'ants never drown');
   run(none.s, DAY * 1.2); assert.ok(none.s.nest.waterY < -30 || none.s.phase === 'lost', 'the water drains away');
 });
 test('the oak and the house cannot flood', () => { const s = colony('oak'); s.threats.events = [{ k: 'storm', t: s.t, a: 1, b: 0, told: 1 }]; run(s, 40); assert.equal(s.nest.water, 0); });

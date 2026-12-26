@@ -61,7 +61,7 @@ export class Threats {
       let inn = w.t === 'storm' ? (.46 + n.area * .0024) * w.k : w.t === 'rain' ? .02 : 0; inn *= 1 - s.plug.p * .95;
       const out = w.t === 'storm' ? .02 : .9;
       if (inn > 0 || n.water > 0) n.setWater(Math.min(n.area * .8, n.water + (inn - (n.water > 0 ? out : 0)) * dt));
-      const q = n.rooms[0]; if (n.floorY(q) + .9 < n.waterY) { s.queen.hp -= dt * .9; s.queen.wet = 1; } else s.queen.wet = 0;
+      const q = n.rooms[0]; if (n.floorY(q) + .9 < n.waterY) { s.queen.hp -= dt * .55; s.queen.wet = 1; } else s.queen.wet = 0;
     }
   }
 

@@ -2,13 +2,14 @@
 import * as C from './constants.js';
 import { DAY, NIGHT_FROM, STEP, GATHER, GUARD, DIG, KEEP, NURSE, DIGGER, FORAGER, SOLDIER, PRINCESS, ITEMS, FAINT } from './constants.js';
 import { RNG } from './rng.js';
-import { MAPS } from './maps.js';
+import { MAPS, propGap } from './maps.js';
 import { Nest, inRoom, INF } from './nest.js';
 import { Trails } from './trails.js';
 import { Threats } from './threats.js';
 import { foragerThink, guardThink, diggerThink, nurseThink, princessThink } from './jobs.js';
 import { computeAlerts } from './alerts.js';
 
+export const WINTER_NEED = .35; // food one ant sleeps through in a winter; the ending screen counts with the same number
 const V = [0, 0, 0], S = [0, 0];
 const KEPT = ['skills', 'year', 't', 'acc', 'over', 'phase', 'ants', 'brood', 'sources', 'fresh', 'nextId', 'scentMax', 'scent', 'split', 'dewBase', 'spoil', 'eggT', 'reassignT', 'queen', 'plug', 'wx',
   'drops', 'optT', 'stats', 'starve', 'royalT', 'picnic', 'picnicEnd', 'dry', 'eatRate', 'tut'];
@@ -61,8 +62,9 @@ export class Sim {
     n.tunnelNow([[0, 0], [0, u * 2], [.9, u * 4.2], [.4, u * 7]], .95);
     const q = n.addRoom('queen', 0, u * 9, 5.2, 2.5, true);
     this.queen.x = q.cx - .3; this.queen.y = n.floorY(q);
-    n.tunnelNow([[4, u * 8.6], [7.4, u * 7.4], [9.6, u * 7]], .95);
-    const l = n.addRoom('larder', 12.4, u * 6.9, 3.4, 1.7, true);
+    const lx = this.map.id === 'oak' ? 9.5 : 12.4; // the trunk is narrow
+    n.tunnelNow([[4, u * 8.6], [lx - 5, u * 7.4], [lx - 2.8, u * 7]], .95);
+    const l = n.addRoom('larder', lx, u * 6.9, 3.4, 1.7, true);
     l.stock = 34; l.mix = [14, 8, 12, 0, 0];
     const start = 9 + (o.bonus || 0);
     const jobs = [NURSE, DIGGER, FORAGER, FORAGER, NURSE, DIGGER, FORAGER, FORAGER, DIGGER];
@@ -71,8 +73,8 @@ export class Sim {
     for (let i = 0; i < 6; i++) this.brood.push(this.egg(false, i < 1 ? 2 : i < 3 ? 1 : 0, i < 1 ? .15 : this.rng.range(.1, .8), i));
     this.threats.schedule();
     // a first easy meal within sight of the door
-    const s = this.map.up ? this.addSource('crumbs', -5, 7.5, 34) : this.addSource('crumbs', -5.5, 8, 34); s.first = 1;
-    this.addSource('dew', 6.5, this.map.up ? 7 : 6.5);
+    const s = this.map.up ? this.addSource('crumbs', -5.5, 6.9, 34) : this.map.id === 'greenhouse' ? this.addSource('crumbs', -7, 5, 34) : this.addSource('crumbs', -5.5, 8, 34); s.first = 1;
+    this.addSource('dew', this.map.id === 'house' ? 9.5 : 6.5, this.map.up ? 7 : 6.5);
     for (const [x, g] of this.map.clover) this.addSource('leaf', x, g).keep = 1;
     this.dailyFood(true); this.assignSlots();
   }
@@ -99,7 +101,7 @@ export class Sim {
       const x = this.rng.range(-xMax, xMax), g = this.rng.range(gMin, gMax);
       if (Math.hypot(x, g) < 6) continue;
       if (this.map.cloth && this.onCloth(x, g, 1.5)) continue;
-      if (this.map.props.some((p) => Math.hypot(p.x - x, p.g - g) < r + p.r + .9)) continue;
+      if (this.map.props.some((p) => propGap(this.map, p, x, g) < r + (p.r ? .9 : .3))) continue;
       if (this.sources.some((s) => Math.hypot(s.x - x, s.y - g) < r + s.r + 1.6)) continue;
       return [x, g];
     }
@@ -137,6 +139,7 @@ export class Sim {
     const at = (u, v) => [c.x + u * Math.cos(c.a) - v * Math.sin(c.a), c.g + u * Math.sin(c.a) + v * Math.cos(c.a)];
     const until = Math.ceil(this.t / DAY) * DAY - DAY * (1 - .72) + DAY * (this.tod > .5 ? 1 : 0) + DAY;
     this.picnicEnd = until;
+    this.sources = this.sources.filter((s) => s.keep || !this.onCloth(s.x, s.y, s.r)); this.grid = null; // the cloth goes down on clear grass
     const k = 1 + this.day / 60;
     for (const [type, u, v] of [['cookie', -1, -2.2], ['strawberry', -6.4, 2.6], ['strawberry', -3, 4.8], ['juice', 6, 2.5]]) {
       const [x, g] = at(u, v); const s = this.addSource(type, x, g, Math.round(ITEMS[type].amt * (type === 'cookie' ? k : 1))); s.until = until; s.picnic = 1;
@@ -167,18 +170,19 @@ export class Sim {
     const si = cl(Math.floor(x0 + 32), 0, 63), sj = cl(Math.floor(y0), 0, 39), ei = cl(Math.floor(x1 + 32), 0, 63), ej = cl(Math.floor(y1), 0, 39);
     const D = this._pd || (this._pd = new Float32Array(W * H)), P = this._pp || (this._pp = new Int16Array(W * H));
     D.fill(1e9); const s = sj * W + si, e = ej * W + ei; D[s] = 0; P[s] = -1;
-    const open = [[0, s]]; let it = 0;
-    while (open.length && it++ < 5000) {
-      let b = 0; for (let k = 1; k < open.length; k++) if (open[k][0] < open[b][0]) b = k;
-      const c = open[b][1]; open[b] = open[open.length - 1]; open.pop();
-      if (c === e) break;
+    const K = this._ph || (this._ph = []), Q = this._pq || (this._pq = []); let it = 0; K.length = Q.length = 0; // a small binary heap: key, cell
+    const push = (k, v) => { let i = K.length; while (i > 0) { const u = (i - 1) >> 1; if (K[u] <= k) break; K[i] = K[u]; Q[i] = Q[u]; i = u; } K[i] = k; Q[i] = v; };
+    const pop = () => { const r = Q[0], k = K.pop(), v = Q.pop(), n = K.length; if (n) { let i = 0; for (;;) { let q = i * 2 + 1; if (q >= n) break; if (q + 1 < n && K[q + 1] < K[q]) q++; if (K[q] >= k) break; K[i] = K[q]; Q[i] = Q[q]; i = q; } K[i] = k; Q[i] = v; } return r; };
+    push(0, s);
+    while (Q.length && it++ < 9000) {
+      const c = pop(); if (c === e) break;
       const ci = c % W, cj = (c / W) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
         const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= W || j >= H) continue;
         const k = j * W + i; if (g[k] && k !== e && !(g[c] && D[c] < 4) && !(g[k] === 2 && Math.hypot(i - ei, j - ej) < 4)) continue;
         const nd = D[c] + (di && dj ? 1.414 : 1) * (g[k] === 1 ? 7 : 1); // out of a forbidden spot by the shortest way
-        if (nd < D[k] - 1e-4) { D[k] = nd; P[k] = c; open.push([nd + Math.hypot(i - ei, j - ej), k]); }
+        if (nd < D[k] - 1e-4) { D[k] = nd; P[k] = c; push(nd + Math.hypot(i - ei, j - ej), k); }
       }
     }
     if (D[e] > 1e8) return null;
@@ -395,6 +399,7 @@ export class Sim {
     this.optT -= dt; if (this.optT <= 0) { this.optT = .5; this.findOptions(); this.alerts = computeAlerts(this); }
     this.reassign(dt);
     for (const a of this.ants) this.stepAnt(a, dt);
+    this.elbows(dt);
     if (this.ants.some((a) => a.dead)) this.ants = this.ants.filter((a) => !a.dead);
     this.stepBrood(dt);
     if (this.queen.hp <= 0 && this.phase === 'play') { this.phase = 'lost'; this.over = 'lost'; this.emit('lost'); }
@@ -536,6 +541,7 @@ export class Sim {
       let tip = null; const rooted = c.some((n) => n.door);
       for (const n of c) if (!tip || (rooted ? (n.d < 1e8 ? n.d : -1) > (tip.d < 1e8 ? tip.d : -1) : n.id > tip.id)) tip = n;
       const ids = new Set(c.map((n) => n.id)), mine = opts.filter((o) => ids.has(o.node));
+      if (tr.stroke && tr.stroke.last && ids.has(tr.stroke.last.id)) continue; // still being painted
       let msg = '', ok = false, busy = 0;
       
       for (const o of mine) busy += o.busy;
@@ -608,15 +614,28 @@ export class Sim {
     else princessThink(this, a, dt);
     this.watch(a, dt);
   }
+  /** Two ants in one spot shuffle apart. Each looks only at the last one seen in her half-unit square, so this costs next to nothing. */
+  elbows(dt) {
+    const G = this._el || (this._el = { at: new Int32Array(160 * 80 * 2).fill(-1), no: new Uint32Array(160 * 80 * 2), n: 0 }), up = this.map.up, t = ++G.n, A = this.ants;
+    for (let i = 0; i < A.length; i++) {
+      const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue;
+      const k = Math.floor(a.x * 2 + 80) + Math.min(79, Math.floor((a.zone && !up ? -a.y : a.y) * 2)) * 160 + a.zone * 12800; if (!(k >= 0 && k < 25600)) continue;
+      const b = G.no[k] === t ? A[G.at[k]] : null; G.no[k] = t; G.at[k] = i; if (!b) continue;
+      const dx = a.x - b.x, dy = a.y - b.y; if (dx * dx + dy * dy > .16) continue;
+      let ux = Math.abs(dx) > .01 ? Math.sign(dx) : a.id & 1 ? 1 : -1, uy = 0;
+      if (a.v > 0) { const s = (-Math.sin(a.h) * dx + Math.cos(a.h) * dy || (a.id & 1) - .5) > 0 ? 1 : -1; ux = -Math.sin(a.h) * s; uy = Math.cos(a.h) * s; } // walkers only step aside
+      const nx = a.x + ux * dt * .7, ny = a.y + uy * dt * .7;
+      if (a.zone === 0) { a.x = nx; a.y = Math.max(.2, ny); } else if (this.nest.isOpen(nx + ux * .3, ny + uy * .3) && this.nest.walk(nx, ny)) { a.x = nx; a.y = ny; }
+    }
+  }
   /** Safety net: someone who walks without getting anywhere starts her job over. Counted, and the tests want it near zero. */
   watch(a, dt) {
     if (a.v <= 0 || a.st === 'lost' || a.st === 'fight' || a.st === 'swap') { a.stuck = 0; return; }
     if (!a.stuck || a.sst !== a.st) { a.ox = a.x; a.oy = a.y; a.sst = a.st; a.stuck = 0; }
-    a.stuck += dt; if (a.stuck < 3) return;
-    if (Math.hypot(a.x - a.ox, a.y - a.oy) < .9) {
-      this.stats.unstuck = (this.stats.unstuck || 0) + 1; this.lastStuck = { t: this.t, id: a.id, st: a.st, job: a.job, zone: a.zone, x: a.x, y: a.y, tx: a.tx, ty: a.ty };
-      a.path = null; a.back = 0; a.lane = 0; a.room = 0; a.at = 0; a.st = a.zone === 0 ? 'home' : a.carry && a.job === FORAGER ? 'in' : 'idle';
-    }
+    a.stuck += dt; if (Math.abs(a.x - a.ox) + Math.abs(a.y - a.oy) > .9) { a.stuck = 0; return; } // she is getting somewhere
+    if (a.stuck < 3) return;
+    this.stats.unstuck = (this.stats.unstuck || 0) + 1; this.lastStuck = { t: this.t, id: a.id, st: a.st, job: a.job, zone: a.zone, x: a.x, y: a.y, tx: a.tx, ty: a.ty };
+    a.path = null; a.back = 0; a.lane = 0; a.room = 0; a.at = 0; a.st = a.zone === 0 ? 'home' : a.carry && a.job === FORAGER ? 'in' : 'idle';
     a.stuck = 0;
   }
   /** Potter about in a room until something needs doing. */
@@ -684,11 +703,11 @@ export class Sim {
   }
   /** After winter: the same nest wakes up smaller for another year. */
   nextYear(awake) {
-    const w = this.ants.filter((a) => a.job !== PRINCESS); this.ants = w.slice(0, Math.max(6, awake));
+    const w = this.ants.filter((a) => a.job !== PRINCESS), slept = w.length; this.ants = w.slice(0, Math.max(6, awake));
     for (const a of this.ants) { a.zone = 1; a.st = 'idle'; a.path = null; a.carry = null; const q = this.nest.rooms[0]; a.x = q.cx + this.rng.range(-3, 3); a.y = this.nest.floorY(q); a.room = 0; a.flip = 0; }
     this.year++; this.t = DAY * .08; this.phase = 'play'; this.over = null; this.sources = this.sources.filter((s) => s.keep); this.brood = [];
     this.trails = new Trails(this); this.wx = { t: 'dry', left: 0, k: 1 }; this.picnic = false; this.nest.setWater(0); this.plug = { want: false, p: 0 };
-    this.threats = new Threats(this); this.threats.schedule(); this.takeFood(this.food * .7); this.scent = this.scentMax; this.queen.hp = this.queen.max; this.stats.brood = 0;
+    this.threats = new Threats(this); this.threats.schedule(); if (this.map.winter) this.takeFood(slept * WINTER_NEED * (this.skills.thrift ? .8 : 1)); this.scent = this.scentMax; this.queen.hp = this.queen.max; this.stats.brood = 0;
     this.dailyFood(true); this.optT = 0; this.keepChanged = true;
   }
 }

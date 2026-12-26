@@ -15,10 +15,10 @@ export const MAPS = {
     props: [
       P('toadstool', -9.5, 4.5, 1.25, .5), P('toadstool', -8, 5.6, .7, .3), P('toadstool', 12, 4.8, 1.35, .5), P('toadstool', -20, 16, 1.1, .5),
       P('daisy', -12, 9, 1.1, .2), P('daisy', -15, 11.5, 1.3, .2), P('daisy', 18, 6.5, 1.1, .2), P('daisy', -24, 7, 1.2, .2), P('daisy', 25, 11, 1.2, .2), P('daisy', -6, 29, 1.3, .2),
-      P('stone', 5.5, 9.5, 1, 1.1), P('stone', -17, 23, 1.6, 1.7), P('stone', 21, 20, .9, 1),
+      P('stone', 5.5, 9.5, 1, 1.1), P('stone', -17, 23, 1.6, 1.7), P('stone', 28, 20, .9, 1),
       P('stick', -4, 18, 1, 0),
     ],
-    clover: [[-6, 12], [16, 11], [-21, 26], [7, 6]],
+    clover: [[-6, 12], [16, 11], [-21, 26], [10, 8.2]],
     cloth: { x: 12, g: 23, w: 24, d: 17, a: -0.32 },
     foods: ['crumbs', 'raspberry', 'blueberry', 'seeds', 'bee'],
     foodScale: 1.1,
@@ -92,6 +92,14 @@ export const MAPS = {
     ],
   },
 };
+/** Props that ants can walk over or under (r = 0) still need room: [from, to] along the prop, half its width, and its turn. */
+const LONG = { stick: [-3.3, 3.4, .5, -.35], trowel: [-4.4, 4.6, 1.1, .5], oakleaf: [0, 0, 1.75, 0], fern: [0, 0, .9, 0], label: [0, 0, .7, 0], button: [0, 0, 1.1, 0], daisy: [0, 0, .5, 0], tomatoplant: [0, 0, .8, 0] };
+/** Distance from a ground point to the edge of a prop. */
+export function propGap(map, p, x, g) {
+  const l = LONG[p.k]; if (!l) return Math.hypot(p.x - x, p.g - g) - p.r;
+  const c = Math.cos(l[3]), s = Math.sin(l[3]) * (map.up ? -1 : 1), u = (x - p.x) * c + (g - p.g) * s, k = Math.max(l[0] * p.s, Math.min(l[1] * p.s, u));
+  return Math.hypot(x - p.x - c * k, g - p.g - s * k) - Math.max(p.r, l[2] * p.s);
+}
 export const MAP_ORDER = ['lawn', 'oak', 'greenhouse', 'house'];
 export const RIVALS = [
   { name: 'Blue colony', color: 0x2f55e8, tag: 'Blue' },
