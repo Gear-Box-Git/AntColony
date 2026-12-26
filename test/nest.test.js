@@ -67,5 +67,7 @@ test('changing hats never loses food', () => {
 test('a big nest is cheap to run', () => {
   const s = colony('lawn', { jobs: [50, 30, 150, 70], food: 60 }), b = new Bot(s, 1); for (const [x, y] of [[-20, -10], [20, -10], [-18, -22], [20, -24], [0, -26]]) dug(s, 'larder', x, y, 4.5, 2);
   for (let i = 0; i < 40; i++) { const e = s.egg(false, i % 2, .1, i); s.brood.push(e); } s.threats.openRaid({ k: 'raid', a: 20, b: 0, t: s.t + 15 });
-  const t0 = performance.now(); let k = 0; for (; k < 1500; k++) { b.step(STEP); s.step(STEP); s.events.length = 0; } const ms = (performance.now() - t0) / k; assert.ok(s.ants.length > 270); assert.ok(ms < 3, `${ms.toFixed(2)} ms a step`);
+  // processor time, and the middle one of fifteen stretches: other programs on the machine must not decide this
+  const part = []; for (let j = 0; j < 15; j++) { const c0 = process.cpuUsage(); for (let k = 0; k < 100; k++) { b.step(STEP); s.step(STEP); s.events.length = 0; } const c = process.cpuUsage(c0); part.push((c.user + c.system) / 1e5); }
+  const ms = part.sort((p, q) => p - q)[7]; assert.ok(s.ants.length > 270); assert.ok(ms < 3, `${ms.toFixed(2)} ms a step`);
 });

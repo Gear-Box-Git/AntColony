@@ -28,7 +28,7 @@ export function countWinter(sim, lost) {
 }
 /** Three things the new queen can remember, the ones this colony did most of first. Skills the line already has are left out. */
 export function offerSkills(sim) {
-  const s = sim.stats, far = sim.year > 1 ? 'so far' : 'this year', w = (sim.stats.beaten || 0) + (sim.stats.sealed || 0);
+  const s = sim.stats, far = sim.year > 1 ? 'so far' : 'this year', w = sim.stats.beaten || 0;
   const all = [
     ['scent', s.painted / 100, `You painted ${many(s.painted, 'trail')} ${far}.`],
     ['feet', s.brought / 2500, `Your ants carried ${many(s.brought, 'load')} of food home.`],

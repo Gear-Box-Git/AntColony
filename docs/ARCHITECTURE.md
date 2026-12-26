@@ -47,3 +47,11 @@ sim.events[] is drained once a frame by main and handed to ui, audio and fx as {
 - `propGap(map, prop, x, g)` in maps.js: distance to the edge of a prop, long and flat ones included.
 - Ants in one spot shuffle apart (`sim.elbows`), so do not rely on ants standing exactly on `tx, ty`.
 - An ant in water that stands still rises to `nest.waterY`; `wet` tells how long she has been in it.
+
+## Speed and robustness
+- `view.ground` / `view.nest` say which half of the world the camera can see (`Stage.halves`). Modules hide what is out of view.
+- `stage.casts(mesh, plainGeometry, part)` makes the shadow pass draw a plainer copy. Use it for anything detailed that casts a shadow.
+- Automatic quality is in `render/govern.js`: resolution first, one tier down only when that is not enough. A lower tier is remembered for two weeks (`settings.tier`).
+- `game.raise(build, title, text)` builds a scene behind the curtain (`ui/curtain.js`) and lets the card compile its shaders first. With `?manual` everything loads at once, for tests.
+- `sim.save(true)` gives the text of a save directly. A lost graphics card pauses the game, saves, and rebuilds the picture when it returns.
+- `Ribbons` keeps finished strips and lays a strip again only when its nodes, strength, the spoil heap or the wall behind it changed.

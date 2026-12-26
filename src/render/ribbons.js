@@ -46,7 +46,7 @@ export class Ribbons {
     at('position', this.P, 3); at('normal', this.N, 3); at('color', this.C, 3); at('aData', this.A, 4); g.setIndex(new THREE.BufferAttribute(this.I, 1)); g.index.setUsage(THREE.DynamicDrawUsage);
     this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uT: { value: 0 }, uNight: { value: 0 }, uHole: { value: this.map.up ? 0 : 1 } } });
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 2; ctx.scene.add(this.mesh);
-    this.cols = COL.map((c) => new THREE.Color(c)); this.t = 0; this.ver = -1; this.shown = new Map(); this.spoil = -1;
+    this.cols = COL.map((c) => new THREE.Color(c)); this.t = 0; this.ver = -1; this.done = new Map(); this.gen = 0; for (let i = 1; i < this.N.length; i += 3) this.N[i] = 1;
   }
   pos(n) { return n; }
   update(sim, view, dt) {
@@ -56,7 +56,7 @@ export class Ribbons {
   }
   /** Walk the node graph as chains between ends and junctions, and lay a smooth strip along each. */
   build(sim, dt) {
-    const T = sim.trails.nodes, seen = new Set(); this.v = 0; this.i = 0; const key = (a, b) => (a < b ? a * 1e6 + b : b * 1e6 + a);
+    const T = sim.trails.nodes, seen = new Set(); this.v = 0; this.i = 0; this.gen++; this.lo = this.li = 1e9; this.hi = this.hix = 0; const key = (a, b) => (a < b ? a * 1e6 + b : b * 1e6 + a);
     const walk = (a, b) => {
       const c = [a, b]; seen.add(key(a.id, b.id)); let p = a, q = b, guard = 0;
       while (q.l.length === 2 && !q.door && guard++ < 900) { const o = T.get(q.l[0] === p.id ? q.l[1] : q.l[0]); if (!o || seen.has(key(q.id, o.id))) break; seen.add(key(q.id, o.id)); c.push(o); p = q; q = o; }
@@ -64,16 +64,20 @@ export class Ribbons {
     };
     for (const n of T.values()) if (n.l.length !== 2 || n.door) { if (!n.l.length) this.strip([n], sim); for (const i of n.l) { const o = T.get(i); if (o && !seen.has(key(n.id, i))) walk(n, o); } }
     for (const n of T.values()) if (n.l.length === 2) for (const i of n.l) { const o = T.get(i); if (o && !seen.has(key(n.id, i))) walk(n, o); }
-    const g = this.g; g.setDrawRange(0, this.i); for (const k of ['position', 'normal', 'color', 'aData']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.v * a.itemSize); a.needsUpdate = true; } g.index.clearUpdateRanges(); g.index.addUpdateRange(0, this.i); g.index.needsUpdate = true;
+    for (const [k, e] of this.done) if (e.gen !== this.gen) this.done.delete(k);
+    const g = this.g; g.setDrawRange(0, this.i); const send = (a, lo, hi) => { if (hi <= lo) return; a.addUpdateRange(lo * a.itemSize, (hi - lo) * a.itemSize); a.needsUpdate = true; };   // only what changed travels to the card; three clears the ranges once they are sent
+    for (const k of ['position', 'color', 'aData']) send(g.attributes[k], this.lo, this.hi); send(g.index, this.li, this.hix);
   }
   strip(c, sim) {
     const type = c[0].t, zone = c[0].z, col = this.cols[type];
     // arrows point the way the ants are called: away from the nest
     if (c.length > 1 && zone === 0 && type < 2 && c[0].d > c[c.length - 1].d && c[0].d < 1e8) c.reverse();
+    if (c.length > 1 && zone === 1 && type < 2 && (c[0].o || c[0].id) > (c[c.length - 1].o || c[c.length - 1].id)) c.reverse(); // inside, the way it was painted
     const S = sim.trails.stroke, tip = S && S.last && Math.hypot(S.hx - S.last.x, S.hy - S.last.y); // while painting, the ribbon reaches right to the brush
     if (tip > .12 && tip < 9) { const v = { x: S.hx, y: S.hy, s: S.last.s, fresh: 1 }; if (c[c.length - 1] === S.last) c = [...c, v]; else if (c[0] === S.last) c = [v, ...c]; }
-    if (c.length === 1) { const n = c[0]; c = [{ ...n, x: n.x - .22, l: null }, { ...n, x: n.x + .22, l: null }]; }
-    let along = 0, px = c[0].x, py = c[0].y, start = this.v; const n = c.length, q = this.calm(c), G = this.map.doorG, up = this.map.up;
+    const key = c[0].id === undefined || c[c.length - 1].id === undefined ? '' : c[0].id + ':' + c[c.length >> 1].id + ':' + c[c.length - 1].id, old = key && this.done.get(key), sig = key && this.sig(c, sim, old); if (old && !sig) return this.again(old);
+    const ids = c; if (c.length === 1) { const n = c[0]; c = [{ ...n, x: n.x - .22, l: null }, { ...n, x: n.x + .22, l: null }]; }
+    let along = 0, px = c[0].x, py = c[0].y, start = this.v, is = this.i; const n = c.length, q = this.calm(c), G = this.map.doorG, up = this.map.up;
     for (let i = 0; i < n - 1; i++) {
       const p1 = c[i], p2 = c[i + 1], last = i === n - 2 ? SUB : SUB - 1;
       for (let k = 0; k <= last; k++) {
@@ -90,8 +94,24 @@ export class Ribbons {
         row(0, w); if (cap && final) for (let a = CAP.length; a--;) row(w * Math.cos(CAP[a]), w * Math.sin(CAP[a]));
       }
     }
-    for (let q = start; q + 3 < this.v; q += 2) { const I = this.I; I[this.i++] = q; I[this.i++] = q + 1; I[this.i++] = q + 2; I[this.i++] = q + 1; I[this.i++] = q + 3; I[this.i++] = q + 2; }
+    this.join(start);
+    this.wrote(start, is); if (!key) return; const n3 = this.v - start; this.done.set(key, { ...sig, n: ids.length, gen: this.gen, at: start, ix: is, v: n3, P: this.P.slice(start * 3, this.v * 3), A: this.A.slice(start * 4, this.v * 4), col });
   }
+  /** What a finished strip was made from. Null when it still looks the same, so it need not be made again: strength fades slowly, a few hundredths at a time are enough. */
+  sig(c, sim, old) {
+    const n = c.length, z = c[0].z, ants = this.ctx.stage.m.ants, wall = z === 1 && ants && ants.wallZ, cloth = sim.picnic ? 1 : 0; let same = old && old.n === n && (z === 1 || (Math.abs(old.spoil - sim.spoil) < 3 && old.cloth === cloth));
+    if (same) { const d = old.d; for (let i = 0; i < n; i++) { const q = c[i], k = i * 4, f = q.fresh || 0; if (d[k] !== q.id || Math.abs(d[k + 1] - q.s) > .025 || Math.abs(d[k + 2] - f) > .05 || (d[k + 2] > 0 && !f) || d[k + 3] !== q.l.length + (q.door ? 9 : 0)) { same = false; break; } } }
+    const S = this.ctx.stage.m.soil, dug = !wall || !S ? 0 : S.act.length ? -1 : S.dugVer;   // -1: earth is still moving somewhere
+    if (same && wall && (old.dug !== dug || dug < 0)) { const P = old.P; for (let k = 0; k < P.length; k += 3) if (Math.abs(P[k + 2] - ants.wallZ(P[k], P[k + 1]) - .22) > .02) { same = false; break; } if (same) old.dug = dug; }
+    if (same) return null; const d = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const q = c[i], k = i * 4; d[k] = q.id; d[k + 1] = q.s; d[k + 2] = q.fresh || 0; d[k + 3] = q.l.length + (q.door ? 9 : 0); } return { d, spoil: sim.spoil, cloth, dug };
+  }
+  /** Lay a finished strip down again. Mostly it is already where it belongs. */
+  again(e) {
+    const v = this.v, i = this.i, kept = e.gen === this.gen - 1 && e.at === v && e.ix === i; if (v + e.v > MAXV) return; e.gen = this.gen; e.at = v; e.ix = i; this.v = v + e.v; if (kept) { this.i = i + Math.max(0, e.v / 2 - 1) * 6; return; }
+    this.P.set(e.P, v * 3); this.A.set(e.A, v * 4); const C = this.C, c = e.col; for (let k = v * 3, z = this.v * 3; k < z; k += 3) { C[k] = c.r; C[k + 1] = c.g; C[k + 2] = c.b; } this.join(v); this.wrote(v, i);
+  }
+  join(v) { const I = this.I; for (let q = v; q + 3 < this.v; q += 2) { I[this.i++] = q; I[this.i++] = q + 1; I[this.i++] = q + 2; I[this.i++] = q + 1; I[this.i++] = q + 3; I[this.i++] = q + 2; } }
+  wrote(v, i) { this.lo = Math.min(this.lo, v); this.hi = Math.max(this.hi, this.v); this.li = Math.min(this.li, i); this.hix = Math.max(this.hix, this.i); }
   /** Node positions with small jitters and hard corners eased out; the two ends stay where they are. */
   calm(c) {
     const n = c.length, q = (this.q ||= new Float32Array(4096)); for (let i = 0; i < n; i++) { q[i * 2] = c[i].x; q[i * 2 + 1] = c[i].y; }
@@ -101,7 +121,7 @@ export class Ribbons {
   vert(sim, zone, x, y, along, e, s, f, col) {
     const v = this.v++, P = this.P, A = this.A, C = this.C; let X = x, Y, Z;
     if (zone === 0) { const h = moundH(this.map, x, y, sim.spoil); Y = h + .07 + (this.map.up ? 0 : .13 * Math.exp(-(x * x + (y - this.map.doorG) ** 2) / 5)) + (sim.onCloth(x, y) ? .07 : 0); Z = zOf(this.map, y); if (y < .3 && !this.map.up) Z = -.3; } else { Y = y; Z = this.wall(sim, x, y); }
-    P[v * 3] = X; P[v * 3 + 1] = Y; P[v * 3 + 2] = Z; this.N[v * 3 + 1] = 1; C[v * 3] = col.r; C[v * 3 + 1] = col.g; C[v * 3 + 2] = col.b; A[v * 4] = along; A[v * 4 + 1] = e; A[v * 4 + 2] = Math.min(1.99, s % 2) + Math.floor(s / 2) * 2; A[v * 4 + 3] = f;
+    P[v * 3] = X; P[v * 3 + 1] = Y; P[v * 3 + 2] = Z; C[v * 3] = col.r; C[v * 3 + 1] = col.g; C[v * 3 + 2] = col.b; A[v * 4] = along; A[v * 4 + 1] = e; A[v * 4 + 2] = Math.min(1.99, s % 2) + Math.floor(s / 2) * 2; A[v * 4 + 3] = f;
   }
   wall(sim, x, y) { const a = this.ctx.stage.m.ants; if (a && a.wallZ) { const z = a.wallZ(x, y); if (Number.isFinite(z)) return z + .22; } return sim.nest.isOpen(x, y) ? -NEST_D + .35 : .06; }
   dispose() { this.ctx.scene.remove(this.mesh); this.g.dispose(); this.mat.dispose(); }

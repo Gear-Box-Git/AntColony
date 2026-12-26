@@ -80,6 +80,7 @@ test('mould: a second, lower larder and a gather stroke from one to the other', 
   assert.ok(until(s, () => top.mould > 0, DAY * 3) < DAY * 3, 'a full warm larder goes mouldy'); const had = s.food, t0 = s.t;
   assert.ok(paint(s, GATHER, 1, [top.cx, top.cy], [low.cx, low.cy])); assert.ok(until(s, () => top.stock < top.cap * .5, 60) < 60, `still ${top.stock}`);
   assert.ok(s.food > had - (s.t - t0) / DAY * s.eatRate - 12, 'no food got lost on the way'); s.scent = 100; assert.ok(until(s, () => top.mould === 0, DAY * 2.5) < Infinity, 'then the mould goes'); assert.equal(low.mould, 0);
+  s.scent = 100; assert.ok(paint(s, GATHER, 1, [low.cx, low.cy], [top.cx, top.cy])); run(s, 1.5); assert.deepEqual(s.hauls, [[low.id, top.id]], 'painting back over it turns it round');
 });
 
 const peck = (clear) => {

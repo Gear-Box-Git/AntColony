@@ -544,8 +544,9 @@ export class Sim {
     this.hauls = [];
     for (const c of tr.components(GATHER)) {
       if (c[0].z !== 1) continue;
-      c.sort((p, q) => p.id - q.id); let from = null, to = null;
-      for (const n of c) { const r = this.nest.roomAt(n.x, n.y); if (r && r.kind === 'larder' && r.done) { if (!from) from = r; else if (r !== from) to = r; } }
+      tr.painted(c); let from = null, to = null; const last = c[c.length - 1].k;
+      const ends = (l) => { from = to = null; for (const n of l) { const r = this.nest.roomAt(n.x, n.y); if (r && r.kind === 'larder' && r.done) { if (!from) from = r; else if (r !== from) to = r; } } return to; };
+      if (!last || !ends(c.filter((n) => n.k === last))) ends(c); // painting back over an old stroke turns it round
       if (from && to) this.hauls.push([from.id, to.id]);
     }
     this.popN = this.workers; this.options = out; this.describe(out, comp);
@@ -584,10 +585,10 @@ export class Sim {
     this.tips = tips;
   }
   haulTip(c) {
-    const end = c.reduce((a, b) => (b.id > a.id ? b : a)), at = c.map((n) => this.nest.roomAt(n.x, n.y)).filter((r) => r && r.kind === 'larder' && r.done);
+    const end = this.trails.painted(c)[c.length - 1], at = c.map((n) => this.nest.roomAt(n.x, n.y)).filter((r) => r && r.kind === 'larder' && r.done);
     const h = this.hauls.find(([f, t]) => at.some((r) => r.id === f) && at.some((r) => r.id === t)), T = h && this.nest.room(h[1]), F = h && this.nest.room(h[0]);
     const n = h ? this.ants.filter((a) => a.st === 'haul' && a.from === h[0] && a.to === h[1]).length : 0;
-    const msg = !h ? 'Join two larders to move food' : T.stock >= T.cap - 1 ? 'That larder is full' : F.stock <= 2 ? 'Nothing left to move' : n ? '' : 'No free foragers';
+    const msg = !h ? 'Join two larders to move food' : T.stock >= T.cap - 1 ? 'That larder is full' : F.stock <= 2 ? 'Nothing left to move' : n || this.ants.some((q) => q.job === FORAGER && q.st === 'idle') ? '' : 'No free foragers';
     return { id: 'h' + c[0].id, t: GATHER, zone: 1, x: end.x, y: end.y, msg, ok: !msg, n };
   }
   nestKeep() {
@@ -633,25 +634,26 @@ export class Sim {
   }
   /** Two ants in one spot shuffle apart: walkers step aside or hang back, idlers shift along. Neighbours come from a grid of one-unit squares. */
   elbows(dt) {
-    const G = this._el || (this._el = { at: new Int32Array(160 * 80 * 2), no: new Uint32Array(160 * 80 * 2), nx: new Int32Array(1024), n: 0 }), up = this.map.up, t = ++G.n, A = this.ants, N = Math.min(1024, A.length);
+    const G = this._el || (this._el = { at: new Int32Array(160 * 80 * 2), no: new Uint32Array(160 * 80 * 2), nx: new Int32Array(1024), c: new Float64Array(1024), s: new Float64Array(1024), n: 0 }), up = this.map.up, t = ++G.n, A = this.ants, N = Math.min(1024, A.length);
     const col = (a) => Math.floor(a.x + 40), row = (a) => Math.min(79, Math.floor(Math.abs(a.y)));
-    for (let i = 0; i < N; i++) { const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue; const k = col(a) + row(a) * 160 + a.zone * 12800; if (!(k >= 0 && k < 25600)) continue; G.nx[i] = G.no[k] === t ? G.at[k] : -1; G.no[k] = t; G.at[k] = i; }
+    for (let i = 0; i < N; i++) { const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue; const k = col(a) + row(a) * 160 + a.zone * 12800; if (!(k >= 0 && k < 25600)) continue; G.nx[i] = G.no[k] === t ? G.at[k] : -1; G.no[k] = t; G.at[k] = i; if (a.v > 0) { G.c[i] = Math.cos(a.h); G.s[i] = Math.sin(a.h); } }
     for (let i = 0; i < N; i++) {
       const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue;
-      const ci = col(a), cj = row(a), c = Math.cos(a.h), s = Math.sin(a.h); let ux = 0, uy = 0, slow = 0, hit = 0;
-      for (let v = Math.max(0, cj - 1); v <= Math.min(79, cj + 1); v++) for (let u = Math.max(0, ci - 1); u <= Math.min(159, ci + 1); u++) {
+      const X = a.x + 40, Y = Math.abs(a.y), m0 = a.v > 0 ? .9 : .45, c = G.c[i], s = G.s[i]; let ux = 0, uy = 0, slow = 0, hit = 0;
+      const u0 = Math.max(0, Math.floor(X - m0)), u1 = Math.min(159, Math.floor(X + m0)), v0 = Math.max(0, Math.floor(Y - m0)), v1 = Math.min(79, Math.floor(Y + m0)); // only the squares within reach
+      for (let v = v0; v <= v1; v++) for (let u = u0; u <= u1; u++) {
         const k = u + v * 160 + a.zone * 12800; if (G.no[k] !== t) continue;
         for (let q = G.at[k]; q >= 0; q = G.nx[q]) {
           const b = A[q]; if (b === a) continue; const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy; if (d2 > .8) continue;
           if (a.v > 0) { // walkers step aside, and the one behind in the same stream hangs back a little
-            const f = -(dx * c + dy * s), g = dy * c - dx * s, same = b.v > 0 && Math.cos(b.h - a.h) > .5;
+            const f = -(dx * c + dy * s), g = dy * c - dx * s, same = b.v > 0 && G.c[q] * c + G.s[q] * s > .5;
             if (same && f > .05 && Math.abs(g) < .3) slow = Math.max(slow, .9 - f);
             if (Math.abs(g) < .4 && d2 < .5) { const w = (g || (a.id & 1) - .5) > 0 ? .8 : -.8; ux -= s * w; uy += c * w; hit++; }
           } else if (b.v === 0 && d2 < .2) { ux += Math.abs(dx) > .01 ? Math.sign(dx) : a.id & 1 ? 1 : -1; hit++; }
         }
       }
       if (!hit && !slow) continue;
-      const m = Math.hypot(ux, uy), w = m > 1 ? 1.3 / m : 1.3, back = Math.min(.45, slow * .7) * a.v; ux = ux * w - c * back; uy = uy * w - s * back;
+      const m = Math.hypot(ux, uy), w = m > 1 ? 1.3 / m : 1.3, back = Math.min(.45, slow * .7) * a.v; ux = ux * w - (back && c * back); uy = uy * w - (back && s * back);
       const nx = a.x + ux * dt, ny = a.y + uy * dt, l = Math.hypot(ux, uy) || 1;
       if (a.zone === 0) { a.x = nx; a.y = Math.max(.2, ny); } else if (this.nest.isOpen(nx + ux / l * .3, ny + uy / l * .3) && this.nest.walk(nx, ny)) { a.x = nx; a.y = ny; }
     }
@@ -738,6 +740,8 @@ export class Sim {
     this.year++; this.t = DAY * .08; this.phase = 'play'; this.over = null; this.sources = this.sources.filter((s) => s.keep); this.brood = [];
     this.trails = new Trails(this); this.wx = { t: 'dry', left: 0, k: 1 }; this.picnic = false; this.nest.setWater(0); this.plug = { want: false, p: 0 };
     this.threats = new Threats(this); this.threats.schedule(); if (this.map.winter) this.takeFood(slept * WINTER_NEED * (this.skills.thrift ? .8 : 1)); this.scent = this.scentMax; this.queen.hp = this.queen.max; this.stats.brood = 0;
-    this.dailyFood(true); this.optT = 0; this.keepChanged = true;
+    // the clock starts again, so nothing may still wait for a time in the old year
+    this.drops = []; for (const q of this.nest.sites) for (const b of q.bites) b[3] = 0;
+    this.dailyFood(true); this.optT = 0; this.keepChanged = true; this.nest.now = this.t; this.nest.settle();
   }
 }

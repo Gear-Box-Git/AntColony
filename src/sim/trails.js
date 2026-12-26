@@ -73,7 +73,7 @@ export class Trails {
     if (n) {
       const want = Math.max(0, Math.min(1, n.s + .45) - n.s);
       if (sim.scent < cost * want) return false;
-      sim.scent -= cost * want; n.s += want; n.fresh = 1;
+      sim.scent -= cost * want; n.s += want; n.fresh = 1; n.o = this.nextId++;
       if (!s.last) s.extends = n;
       if (s.last && s.last !== n) this.link(s.last, n);
     } else {
@@ -84,7 +84,7 @@ export class Trails {
       this.nodes.set(n.id, n);
       if (s.last) this.link(s.last, n);
     }
-    if (!s.first) s.first = n;
+    if (!s.first) { s.first = n; s.k = this.nextId; } n.k = s.k; // which stroke went over it last, and in what order
     s.last = n; s.recent.push(n.id); if (s.recent.length > 14) s.recent.shift();
     s.len += NODE_GAP; this.ver++;
     if (s.type === KEEP) sim.keepChanged = true;
@@ -188,7 +188,9 @@ export class Trails {
     }
     return out;
   }
-  save() { return { n: [...this.nodes.values()].map((n) => ({ id: n.id, t: n.t, z: n.z, x: n.x, y: n.y, s: n.s, l: n.l, door: n.door, fresh: n.fresh })), next: this.nextId, r: this.rallies, rt: this.routeT }; }
+  /** Nodes in the order the brush last went over them. */
+  painted(c) { return c.sort((a, b) => (a.o || a.id) - (b.o || b.id)); }
+  save() { return { n: [...this.nodes.values()].map((n) => ({ id: n.id, t: n.t, z: n.z, x: n.x, y: n.y, s: n.s, l: n.l, o: n.o, k: n.k, door: n.door, fresh: n.fresh })), next: this.nextId, r: this.rallies, rt: this.routeT }; }
   load(o) {
     this.nodes = new Map(o.n.map((n) => [n.id, { ...n, d: 1e9, p: 0, m: 0 }]));
     this.nextId = o.next; this.rallies = o.r; this.routeT = o.rt || 0; this.ver++; this.route();
