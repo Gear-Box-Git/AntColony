@@ -54,7 +54,7 @@ function furGeometry(c, r, n, len, seed, pal, back) {
 }
 /** One ring of a leg, unit length along y, radius 1 at the bulge, with a few bristles. */
 function ringGeometry(hex, spike, n, seed) {
-  const b = new Build(), rand = rng(seed); b.set(0, 0, hex).lathe([[.0001, -.56], [.74, -.54], [.93, -.38], [1, -.1], [1, .12], [.93, .38], [.74, .54], [.0001, .56]], 14);
+  const b = new Build(), rand = rng(seed); b.set(0, 0, hex).lathe(n ? [[.0001, -.56], [.74, -.54], [.93, -.38], [1, -.1], [1, .12], [.93, .38], [.74, .54], [.0001, .56]] : [[.7, -.56], [1, 0], [.7, .56]], n ? 12 : 6);
   b.set(0, 0, spike); for (let i = 0; i < n; i++) { const g = (i + rand() * .7) / n * TAU, y = (rand() - .5) * .8, c = cos(g), s = sin(g), up = (rand() - .3) * .5, L = .85 + rand() * .6, o = b.P.length / 3; for (let j = 0; j < 3; j++) { const h = j / 3 * TAU; b.vert(c * .9 - s * cos(h) * .11, y + sin(h) * .13, s * .9 + c * cos(h) * .11, c - s * cos(h), sin(h), s + c * cos(h)); } b.vert(c * (1 + L), y + up, s * (1 + L), c, 0, s); b.I.push(o, o + 1, o + 3, o + 1, o + 2, o + 3, o + 2, o, o + 3); }
   return b.done(true);
 }
@@ -84,6 +84,8 @@ class Spider {
     mesh(furGeometry([-1.55, .28, 0], [1.7, 1.32, 1.5], floor(4200 * q), .56, 3, pal, .55), this.furM, this.belly); mesh(furGeometry([.12, 0, 0], [.98, .76, .92], floor(1500 * q), .33, 5, pal, .4), this.furM, this.head); mesh(faceGeometry(pal), this.gloss, this.head);
     this.fangs = mesh(fangGeometry(), this.gloss, this.head); this.fangs.position.set(1.3, -.58, 0);
     this.legs = [[pal.leg, pal.spike], [pal.band, pal.spike]].map(([a, b], i) => { const m = new THREE.InstancedMesh(ringGeometry(a, b, 7, 9 + i), this.furM, 8 * SEG); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(m); return m; });
+    // her fur throws no shadow of its own: a plain ball the size of the tuft does
+    const cast = (o, g) => { if (ctx.stage?.casts) { this.plain.push(g); ctx.stage.casts(o, g); } }, egg = (c, r) => new Build().set(0, 0, 0).ball(c, r, 14, 9).done(true); this.plain = []; cast(this.belly.children[0], egg([-1.55, .28, 0], [2.0, 1.6, 1.8])); cast(this.head.children[0], egg([.12, 0, 0], [1.16, .92, 1.1])); for (const m of this.legs) cast(m, ringGeometry(0, 0, 0, 1));
     this.feet = []; for (let i = 0; i < 8; i++) this.feet.push({ p: new V3(), a: new V3(), b: new V3(), t: 1, dur: .2, hip: new V3(), lift: 0, wave: 0, o: new V3() });
     this.tr = new Track(); this.id = 0; this.rear = 0; this.crouch = 0; this.bob = 0; this.waveT = 2; this.waveLeg = 0; this.wave = 0; this.lunge = 0; this.y = 0;
   }
@@ -127,7 +129,7 @@ class Spider {
     this.legs[0].count = na; this.legs[1].count = nb; this.legs[0].instanceMatrix.needsUpdate = this.legs[1].instanceMatrix.needsUpdate = true;
   }
   tris() { let n = 0; this.root.traverse((o) => { if (o.isMesh) n += o.geometry.index.count / 3 * (o.isInstancedMesh ? o.count : 1); }); return n; }
-  dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.dispose && o.dispose(); } }); this.furM.dispose(); this.gloss.dispose(); }
+  dispose() { for (const g of this.plain) g.dispose(); this.root.removeFromParent(); this.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.dispose && o.dispose(); } }); this.furM.dispose(); this.gloss.dispose(); }
 }
 
 /** Smooth position between simulation steps, plus the distance walked. */

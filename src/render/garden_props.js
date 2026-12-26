@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mat, lump, noise3, ball, ico, lathe, tube, rbox, leaf, petalShape, leafShape, heartShape, oakShape, mix2, smooth, smoothNormals, detail } from './garden_geo.js';
 const T = Math.PI * 2, C = (h) => new THREE.Color(h);
-const memo = new Map(), once = (k, f) => { k += detail(); if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };   // geometry templates are shared by all maps
+const memo = new Map(), once = (k, f) => { k += detail(); if (!memo.has(k)) memo.set(k, f()); return memo.get(k); }, plain = () => detail() < .34;   // plain: only the shadow is made of this copy, small ornaments are left out   // geometry templates are shared by all maps
 
 const capGeo = () => once('cap', () => lathe([[0, 1.02], [.3, .99], [.62, .84], [.88, .56], [1.04, .2], [1.06, .06], [.98, -.03], [.8, -.02], [.5, .06], [.2, .1], [0, .1]], 26));
 export function toadstool(B, M, R, color = 0xe8283c) {
@@ -10,7 +10,7 @@ export function toadstool(B, M, R, color = 0xe8283c) {
   B.add(once('stem', () => lathe([[0, -.3], [.36, -.3], [.38, .02], [.3, .35], [.25, .9], [.27, 1.5], [.34, 1.8], [0, 1.82]], 14)), mix2(0xe9d3b4, 0xfff4e0, (x, y) => y / 1.2), mat(0, 0, 0, 0, 0, -lean * .5), { gloss: .5, sway: .25 });
   B.add(capGeo(), (x, y, z, i, ny) => (ny < -.2 ? C(0xf6ddc4) : C(color)), m, { gloss: .24, sway: .25 });
   const dot = once('dot', () => ball(1, 9, 6)), o = { gloss: .4, sway: .25 }, P = [[0, .06], [.42, 0], [.45, .22], [.5, .42], [.4, .63], [.46, .83], [.8, .1], [.84, .3], [.8, .52], [.86, .72], [.8, .92]];
-  for (const [q, a] of P) { const an = a * T + lean * 9, r = Math.sin(q * 1.35) * 1.03, y = Math.cos(q * 1.42) * 1.0 + .02; const s = .085 + R() * .055; B.add(dot, 0xfff7ea, new THREE.Matrix4().multiplyMatrices(m, mat(Math.cos(an) * r, y, Math.sin(an) * r, 0, 0, 0, 1).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(an) * q, .9 - q * .5, Math.sin(an) * q).normalize())))).multiply(mat(0, 0, 0, 0, 0, 0, s, s * .5, s)), o); }
+  for (const [q, a] of P) { const an = a * T + lean * 9, r = Math.sin(q * 1.35) * 1.03, y = Math.cos(q * 1.42) * 1.0 + .02; const s = .085 + R() * .055; if (!plain()) B.add(dot, 0xfff7ea, new THREE.Matrix4().multiplyMatrices(m, mat(Math.cos(an) * r, y, Math.sin(an) * r, 0, 0, 0, 1).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(an) * q, .9 - q * .5, Math.sin(an) * q).normalize())))).multiply(mat(0, 0, 0, 0, 0, 0, s, s * .5, s)), o); }
 }
 export function daisy(B, M, R, o = {}) {
   B.at(M); const h = o.h || 4.1, lx = (R() - .5) * .9, col = o.color || 0xffffff, sw = 1, tilt = o.tilt ?? .55, yaw = (R() - .5) * .8;
@@ -21,7 +21,7 @@ export function daisy(B, M, R, o = {}) {
   const lg = once('stemleaf', () => leaf(1.5, leafShape(.24), { bend: .9, cup: .3 })); for (let i = 0; i < 2; i++) B.add(lg, 0x2f9a48, mat(lx * .1, .4 + i * .5, 0, -.8, R() * T, 0), { sway: .4 });
 }
 export function stone(B, M, R, col = 0x9a8ea8) {
-  B.at(M); const g = once('stone' + Math.floor(R() * 3), () => { const k = R() * 9; return lump(ball(1, 20, 14), (x, y, z) => noise3(x * 1.5 + k, y * 1.6, z * 1.5) * .16); });
+  B.at(M); const v = Math.floor(R() * 3), g = once('stone' + v, () => { const k = v * 3.1 + 1.3; return lump(ball(1, 20, 14), (x, y, z) => noise3(x * 1.5 + k, y * 1.6, z * 1.5) * .16); });
   B.add(g, mix2(new THREE.Color(col).multiplyScalar(.72), col, (x, y) => .5 + y), mat(0, .3, 0, 0, R() * T, 0, 1.12, .78, .95), { gloss: .5 }); B.add(g, mix2(0x8b7690, 0xb9a8b5, (x, y) => .5 + y), mat(1.02, .1, .55, .3, R() * T, 0, .42, .34, .4), { gloss: .5 });
 }
 export function stick(B, M, R, col = 0x9a5f38) {
@@ -40,10 +40,11 @@ export function fern(B, M, R) {
   for (let k = 0; k < n; k++) {
     const a = k / n * T + R() * .5, L = 3.4 + R() * 1.2, pts = [], up = 2.4 + R() * 1.1; for (let i = 0; i <= 6; i++) { const t = i / 6; pts.push(new THREE.Vector3(Math.sin(a) * L * t, Math.sin(t * 2.25) * up, Math.cos(a) * L * t)); }
     B.add(tube(pts, (t) => .075 * (1 - t * .8), 10, 5), 0x3b7d34, null, { sway: .5 }); const c = new THREE.CatmullRomCurve3(pts), q = new THREE.Vector3();
-    for (let i = 1; i < 13; i++) for (const sd of [-1, 1]) { const t = .08 + i / 13 * .9; c.getPoint(t, q); const s = 1.05 * Math.sin(Math.PI * Math.min(1, .2 + t * .82)); B.add(lf, mix2(0x2d7a35, 0x7cc04a, (x, y, z) => .2 + t * .7), mat(q.x, q.y, q.z, .25 - t * .3, a + sd * 1.15, 0, s), { gloss: .5, sway: .5 }); }
+    const st = plain() ? 3 : detail() < .55 ? 2 : 1;   // seen from afar, and in the shadow, half as many wider leaflets read the same
+    for (let i = 1; i < 13; i += st) for (const sd of [-1, 1]) { const t = .08 + i / 13 * .9; c.getPoint(t, q); const s = [1.05, 1.35, 1.6][st - 1] * Math.sin(Math.PI * Math.min(1, .2 + t * .82)); B.add(lf, mix2(0x2d7a35, 0x7cc04a, (x, y, z) => .2 + t * .7), mat(q.x, q.y, q.z, .25 - t * .3, a + sd * 1.15, 0, s), { gloss: .5, sway: .5 }); }
   }
 }
-export function oakleaf(B, M, R, col = 0xd9822e, lite) { B.at(M); const g = once('oakleaf' + !!lite, () => leaf(3.2, oakShape(.95), { bend: .35, cup: .28, thick: .05, nz: lite ? 13 : 20, nx: lite ? 2 : 4, keep: 1 })), dark = C(col).multiplyScalar(.6); B.add(g, mix2(dark, col, (x, y, z, i) => (g.userData.mid[i] > .9 ? .2 : .75 + Math.sin(z * 5) * .2)), mat(0, .1, -1.6, -.06, 0, .06), { gloss: .5 }); B.add(tube([[0, .15, -1.6], [0, .12, -2.1], [.12, .3, -2.6]], .06, lite ? 2 : 5, lite ? 4 : 6), dark, null, { gloss: .5 }); }
+export function oakleaf(B, M, R, col = 0xd9822e, lite) { B.at(M); const g = once('oakleaf' + !!lite, () => leaf(3.2, oakShape(.95), { bend: .35, cup: .28, thick: .05, nz: detail() < .4 ? 10 : lite ? 13 : 20, nx: lite || detail() < .4 ? 2 : 4, keep: 1 })), dark = C(col).multiplyScalar(.6); B.add(g, mix2(dark, col, (x, y, z, i) => (g.userData.mid[i] > .9 ? .2 : .75 + Math.sin(z * 5) * .2)), mat(0, .1, -1.6, -.06, 0, .06), { gloss: .5 }); B.add(tube([[0, .15, -1.6], [0, .12, -2.1], [.12, .3, -2.6]], .06, lite ? 2 : 5, lite ? 4 : 6), dark, null, { gloss: .5 }); }
 export function acornCap(B, M) { B.at(M); B.add(once('acorncap', () => lump(lathe([[0, .5], [.3, .46], [.6, .25], [.72, -.05], [.62, -.08], [.4, .12], [0, .2]], 20), (x, y, z) => Math.sin(Math.atan2(z, x) * 14 + y * 14) * .025 + Math.sin(Math.atan2(z, x) * 14 - y * 14) * .025)), mix2(0x6e3b1e, 0xb97a3a, (x, y) => .4 + y), null, { gloss: .6 }); B.add(tube([[0, .45, 0], [.05, .7, 0], [.16, .86, 0]], .07, 5, 6), 0x7a4a26, null, { gloss: .6 }); }
 export function pot(B, M, R, plant = true) {
   B.at(M); const c = 0xd9683c; B.add(lathe([[0, 0], [1.35, 0], [1.42, .1], [1.95, 2.9], [2.16, 2.92], [2.24, 3.02], [2.28, 3.75], [2.2, 3.86], [2.02, 3.84], [1.96, 3.7], [1.92, 3.3], [0, 3.3]], 30), (x, y, z) => (y > 3.25 && Math.hypot(x, z) < 1.95 ? C(0x4c2a2c) : C(c).multiplyScalar(.82 + .18 * smooth(0, 2, y))), null, { gloss: .55 });
@@ -78,6 +79,20 @@ export function toyCar(B, M) {
 }
 export function sprout(B, M, R) { B.at(M); const h = .5 + R() * .5; B.add(tube([[0, -.1, 0], [.04, h, 0]], .05, 4, 6), 0x7bbf52, null, { sway: 1 }); const g = once('cot', () => leaf(.6, heartShape(.24), { bend: .4, cup: .2, nz: 5, nx: 4 })); const a = R() * 6; for (const s of [0, Math.PI]) B.add(g, 0x74cc55, mat(.04, h, 0, -.35, a + s, 0, .8 + R() * .5), { sway: 1, gloss: .35 }); }
 export function shellChips(B, M, R, col) { B.at(M); for (let i = 0; i < 5; i++) B.add(once('chip', () => lump(ico(.3, 1), (x, y, z) => noise3(x * 8, y * 8, z * 8) * .06)), col, mat((R() - .5) * 2, .08, (R() - .5) * 2, R(), R() * 6, 0, .5 + R() * .8, .35 + R() * .3, .5 + R() * .6), { gloss: .6 }); }
+
+/** A round lettuce with frilly leaves. */
+export function lettuce(B, M, R) {
+  B.at(M); const lf = once('lettuce', () => leaf(1.25, (t) => .62 * Math.pow(Math.sin(Math.PI * Math.min(1, .12 + t * .8)), .6) * (1 + .1 * Math.sin(t * 34)), { bend: -.95, cup: .35, nz: 14, nx: 5, thick: .035 })), red = R() < .35;
+  for (let k = 0; k < 3; k++) for (let i = 0, n = 7 - k * 2; i < n; i++) B.add(lf, mix2(red ? 0xb8d06a : 0xc9e88a, red ? 0x9a3a62 : [0x4cae48, 0x6fc452, 0x93d862][k], (x, y, z) => z * 1.1 - .15), mat(0, .08 + k * .1, 0, -.45 - k * .38, i / n * T + k * .5 + R() * .2, 0, (1 - k * .17) * (.92 + R() * .15)), { gloss: .5, sway: .1 });
+}
+/** A soft heap of moss. */
+export function moss(B, M, R) { B.at(M); const g = once('moss' + Math.floor(R() * 3), () => { const k = R() * 9; return lump(ball(1, 14, 9), (x, y, z) => noise3(x * 3 + k, y * 3, z * 3) * .16 + noise3(x * 9, y * 9 + k, z * 9) * .06); }), c = [0x4f9a3a, 0x6fb244, 0x3f8a42][Math.floor(R() * 3)], n = 2 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { const s = (.75 - i * .13) * (.8 + R() * .5); B.add(g, mix2(C(c).multiplyScalar(.5), c, (x, y) => .25 + y * 1.1), mat(i ? Math.sin(i * 2.3 + s) * .85 : 0, 0, i ? Math.cos(i * 2.3 + s) * .7 : 0, 0, R() * T, 0, s, s * .55, s), { gloss: .85, sway: .9 }); } }
+/** Woodland bells: one arched stem with a row of hanging flowers. */
+export function bells(B, M, R) {
+  B.at(M); const col = [0x7a6cf0, 0x9a78f2, 0x5f86ee][Math.floor(R() * 3)], few = detail() < .55, bell = once('bell', () => (few ? lathe([[0, .3], [.17, .2], [.25, -.05], [0, .1]], 6) : lathe([[0, .3], [.1, .29], [.17, .2], [.18, .06], [.25, -.04], [.22, -.05], [.12, .06], [0, .12]], 10))), lf = once('bellleaf', () => leaf(1.7, leafShape(.13), { bend: .8, cup: .3, nz: 6, nx: 2 }));
+  for (let k = 0, n = 2 + Math.floor(R() * 2); k < n; k++) { const x0 = (R() - .5) * .9, z0 = (R() - .5) * .7, h = 1.7 + R() * .9, d = R() < .5 ? 1 : -1, P = [[x0, -.1, z0], [x0 + d * .08, h * .6, z0], [x0 + d * .35, h, z0], [x0 + d * .8, h * .93, z0 + .05]]; B.add(tube(P, (t) => .055 - t * .025, 9, 5), 0x4a9a4a, null, { sway: .9 }); const cu = new THREE.CatmullRomCurve3(P.map((p) => new THREE.Vector3(...p))), q = new THREE.Vector3(); for (let i = 0; i < 5; i++) { cu.getPoint(.55 + i * .11, q); B.add(bell, mix2(C(col).multiplyScalar(.75), col, (x, y) => .3 + y * 3), mat(q.x, q.y - .34, q.z + (i % 2 ? .1 : -.06), .12, i * 1.3, d * .15, 1.05 - i * .1), { gloss: .4, sway: .9 }); } }
+  for (let i = 0; i < 4; i++) { const at = mat(0, 0, 0, -.9 + R() * .3, i * 1.6 + R(), 0, .8 + R() * .3); if (!plain()) B.add(lf, 0x3a9048, at, { sway: .4 }); }
+}
 
 export const MAKERS = {
   toadstool: (B, m, R, map, i) => toadstool(B, m, R, i % 3 === 2 ? 0xf59a23 : 0xea2a44), daisy, stone: (B, m, R, map) => stone(B, m, R, map.id === 'greenhouse' ? 0xb87a62 : 0x9a8794), stick: (B, m, R) => stick(B, m, R), fern, oakleaf: (B, m, R) => oakleaf(B, m, R, [0xe08a2c, 0xc9562a, 0xe8b03a, 0xb8702f][Math.floor(R() * 4)]),

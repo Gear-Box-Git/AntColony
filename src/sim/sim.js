@@ -3,7 +3,7 @@ import * as C from './constants.js';
 import { DAY, NIGHT_FROM, STEP, GATHER, GUARD, DIG, KEEP, NURSE, DIGGER, FORAGER, SOLDIER, PRINCESS, ITEMS, FAINT } from './constants.js';
 import { RNG } from './rng.js';
 import { MAPS, propGap } from './maps.js';
-import { Nest, inRoom, INF } from './nest.js';
+import { Nest, inRoom, resample, INF } from './nest.js';
 import { Trails } from './trails.js';
 import { Threats } from './threats.js';
 import { foragerThink, guardThink, diggerThink, nurseThink, princessThink } from './jobs.js';
@@ -59,7 +59,7 @@ export class Sim {
   // ---- founding a nest ----
   found(o) {
     const n = this.nest, u = this.map.up ? 1 : -1;
-    n.tunnelNow([[0, 0], [0, u * 2], [.9, u * 4.2], [.4, u * 7]], .95);
+    n.tunnelNow([[0, 0], ...this.shaft()], .95);
     const q = n.addRoom('queen', 0, u * 9, 5.2, 2.5, true);
     this.queen.x = q.cx - .3; this.queen.y = n.floorY(q);
     const lx = this.map.id === 'oak' ? 9.5 : 12.4; // the trunk is narrow
@@ -88,6 +88,14 @@ export class Sim {
       lane: this.rng.range(-1, 1), carry: null, path: null, i: 0, src: 0, room: 0, flip: 0, perk: 0, tx: x, ty: y, key: '', wet: 0, cd: 0, born: this.t, face: 0, age: 0, rally: 0, home: 0, at: 0, tm2: 0, stuck: 0,
     };
     this.ants.push(a); return a;
+  }
+
+  /** The first way down from the door. In a tree or a wall it comes up beside the queen, not under her leaf. */
+  shaft() { return this.map.up ? [[0, 2], [1.4, 3.8], [3.4, 5.4], [3.7, 7.6]] : [[0, -2], [.9, -4.2], [.4, -7]]; }
+  /** The way to the door is worn wider as more ants use it. */
+  wear() {
+    const r = Math.min(1.4, .95 + (this.workers - 40) / 220), u = this.map.up ? 1 : -1; if (r <= 1) return;
+    for (const [x, y] of resample([[0, u * 1.2], ...this.shaft()], .4)) if (this.nest.isOpen(x, y)) this.nest.carve(x, y, Math.min(r, .75 + Math.abs(y) * .25));
   }
 
   // ---- things to eat ----
@@ -207,6 +215,7 @@ export class Sim {
   // ---- walking ----
   speed(a) {
     let v = a.job === FORAGER ? 3.7 : a.job === SOLDIER ? 2.5 : a.job === PRINCESS ? 2 : 3.1;
+    v *= .94 + a.id * 7 % 13 * .01; // no two walk quite alike, so a queue pulls apart by itself
     if (this.skills.feet) v *= 1.15;
     if (a.carry) v *= .88;
     if (a.zone === 0 && this.wx.t === 'storm') v *= .75;
@@ -241,7 +250,11 @@ export class Sim {
     if (straight || V[2] === 0 || dist < .7 || (V[2] <= 14 && dist < 2.5) || (dist < 1.8 && n.sees(a.x, a.y, tx, ty))) { ux = dx / dist; uy = dy / dist; a.fx = tx; a.fy = ty; }
     else {
       // keep to her own side of the tunnel, unless that would push her into the wall
-      const w = .1 + Math.sin(this.t * 2.1 + a.id * 1.7) * .14 + a.lane * .2, ox = ux + uy * w, oy = uy - ux * w, l = Math.hypot(ox, oy);
+      // (two streams pass each other, each spread over its half of the full width)
+      let w = .1 + Math.sin(this.t * 2.1 + a.id * 1.7) * .14 + a.lane * .2, R = .2, L = .2;
+      while (R < 1.6 && n.isOpen(a.x + uy * R, a.y - ux * R)) R += .2; while (L < 1.6 && n.isOpen(a.x - uy * L, a.y + ux * L)) L += .2;
+      if (R + L < 3) w = Math.max(-1.1, Math.min(1.1, ((R + L) * (.28 + a.lane * .16) - (L - R) / 2) * 3 + w * .3));
+      const ox = ux + uy * w, oy = uy - ux * w, l = Math.hypot(ox, oy);
       const nx = a.x + ox / l * v * dt, ny = a.y + oy / l * v * dt;
       if (n.isOpen(nx + ox / l * .2, ny + oy / l * .2) && n.walk(nx, ny)) { ux = ox / l; uy = oy / l; }
     }
@@ -346,7 +359,11 @@ export class Sim {
   // ---- what the player does ----
   paintBegin(type, zone, x, y) { this.trails.begin(type, zone, x, y); this.perk(zone, x, y); }
   paintMove(x, y) { const r = this.trails.extend(x, y), s = this.trails.stroke; if (s) this.perk(s.zone, x, y); return r; }
-  paintEnd() { const s = this.trails.end(); this.optT = 0; this.stats.painted++; if (s) this.emit('painted', { t: s.type, len: s.len, zone: s.zone }); this.grid = null; return s; }
+  paintEnd() {
+    const s = this.trails.end(), job = s && { [GATHER]: FORAGER, [GUARD]: SOLDIER }[s.type];
+    // the smell drifts in at the door: ants with nothing to do look up at once
+    if (job && s.zone === 0 && s.first && (s.first.door || s.last.door)) for (const a of this.ants) if (a.job === job && a.st === 'idle') { a.perk = 1; a.tm = Math.min(a.tm, .15 + (a.id % 5) * .12); }
+    this.optT = 0; this.stats.painted++; if (s) this.emit('painted', { t: s.type, len: s.len, zone: s.zone }); this.grid = null; return s; }
   perk(zone, x, y) {
     for (const a of this.ants) if (a.zone === zone && Math.abs(a.x - x) < 4 && Math.abs(a.y - y) < 4) { a.perk = 1; if (a.st === 'idle') a.tm = Math.min(a.tm, .35); }
   }
@@ -390,7 +407,7 @@ export class Sim {
   step(dt) {
     const day0 = this.day, night0 = this.night;
     this.t += dt; this.nest.now = this.t; this.tally();
-    if (this.day !== day0) { this.stats.days = this.day; this.dailyFood(); this.emit('day', { day: this.day }); if (this.day === 21 || this.day === 41) this.emit('season', { s: this.season }); }
+    if (this.day !== day0) { this.stats.days = this.day; this.dailyFood(); this.wear(); this.emit('day', { day: this.day }); if (this.day === 21 || this.day === 41) this.emit('season', { s: this.season }); }
     if (this.night !== night0) this.emit(this.night ? 'dusk' : 'dawn');
     this.trails.step(dt);
     this.threats.step(dt);
@@ -561,7 +578,7 @@ export class Sim {
       const n = tr.nodes.get(r.id); if (!n) continue;
       const k = this.ants.filter((a) => a.job === SOLDIER && a.rally === r.id).length;
       let msg = ''; if (n.z === 0 && n.d > 1e8) msg = 'Not joined to the nest'; else if (n.m < FAINT && n.z === 0) msg = 'Too faint';
-      else if (n.z === 0 && this.shutIn && !k) msg = this.recall ? 'Everyone is called in' : 'The door is plugged'; else if (!k) msg = F[SOLDIER] ? 'No free guards' : 'No guards yet';
+      else if (n.z === 0 && this.shutIn && !k) msg = this.recall ? 'Everyone is called in' : 'The door is plugged'; else if (!k) msg = !F[SOLDIER] ? 'No guards yet' : this.ants.some((a) => a.job === SOLDIER && !a.rally) ? '' : 'No free guards';
       tips.push({ id: 'g' + r.id, t: GUARD, zone: n.z, x: n.x, y: n.y, msg, ok: k > 0, n: k });
     }
     this.tips = tips;
@@ -614,18 +631,29 @@ export class Sim {
     else princessThink(this, a, dt);
     this.watch(a, dt);
   }
-  /** Two ants in one spot shuffle apart. Each looks only at the last one seen in her half-unit square, so this costs next to nothing. */
+  /** Two ants in one spot shuffle apart: walkers step aside or hang back, idlers shift along. Neighbours come from a grid of one-unit squares. */
   elbows(dt) {
-    const G = this._el || (this._el = { at: new Int32Array(160 * 80 * 2).fill(-1), no: new Uint32Array(160 * 80 * 2), n: 0 }), up = this.map.up, t = ++G.n, A = this.ants;
-    for (let i = 0; i < A.length; i++) {
+    const G = this._el || (this._el = { at: new Int32Array(160 * 80 * 2), no: new Uint32Array(160 * 80 * 2), nx: new Int32Array(1024), n: 0 }), up = this.map.up, t = ++G.n, A = this.ants, N = Math.min(1024, A.length);
+    const col = (a) => Math.floor(a.x + 40), row = (a) => Math.min(79, Math.floor(Math.abs(a.y)));
+    for (let i = 0; i < N; i++) { const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue; const k = col(a) + row(a) * 160 + a.zone * 12800; if (!(k >= 0 && k < 25600)) continue; G.nx[i] = G.no[k] === t ? G.at[k] : -1; G.no[k] = t; G.at[k] = i; }
+    for (let i = 0; i < N; i++) {
       const a = A[i]; if (a.flip > 0 || a.dead || a.st === 'fight' || a.st === 'plug' || a.st === 'pick') continue;
-      const k = Math.floor(a.x * 2 + 80) + Math.min(79, Math.floor((a.zone && !up ? -a.y : a.y) * 2)) * 160 + a.zone * 12800; if (!(k >= 0 && k < 25600)) continue;
-      const b = G.no[k] === t ? A[G.at[k]] : null; G.no[k] = t; G.at[k] = i; if (!b) continue;
-      const dx = a.x - b.x, dy = a.y - b.y; if (dx * dx + dy * dy > .16) continue;
-      let ux = Math.abs(dx) > .01 ? Math.sign(dx) : a.id & 1 ? 1 : -1, uy = 0;
-      if (a.v > 0) { const s = (-Math.sin(a.h) * dx + Math.cos(a.h) * dy || (a.id & 1) - .5) > 0 ? 1 : -1; ux = -Math.sin(a.h) * s; uy = Math.cos(a.h) * s; } // walkers only step aside
-      const nx = a.x + ux * dt * .7, ny = a.y + uy * dt * .7;
-      if (a.zone === 0) { a.x = nx; a.y = Math.max(.2, ny); } else if (this.nest.isOpen(nx + ux * .3, ny + uy * .3) && this.nest.walk(nx, ny)) { a.x = nx; a.y = ny; }
+      const ci = col(a), cj = row(a), c = Math.cos(a.h), s = Math.sin(a.h); let ux = 0, uy = 0, slow = 0, hit = 0;
+      for (let v = Math.max(0, cj - 1); v <= Math.min(79, cj + 1); v++) for (let u = Math.max(0, ci - 1); u <= Math.min(159, ci + 1); u++) {
+        const k = u + v * 160 + a.zone * 12800; if (G.no[k] !== t) continue;
+        for (let q = G.at[k]; q >= 0; q = G.nx[q]) {
+          const b = A[q]; if (b === a) continue; const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy; if (d2 > .8) continue;
+          if (a.v > 0) { // walkers step aside, and the one behind in the same stream hangs back a little
+            const f = -(dx * c + dy * s), g = dy * c - dx * s, same = b.v > 0 && Math.cos(b.h - a.h) > .5;
+            if (same && f > .05 && Math.abs(g) < .3) slow = Math.max(slow, .9 - f);
+            if (Math.abs(g) < .4 && d2 < .5) { const w = (g || (a.id & 1) - .5) > 0 ? .8 : -.8; ux -= s * w; uy += c * w; hit++; }
+          } else if (b.v === 0 && d2 < .2) { ux += Math.abs(dx) > .01 ? Math.sign(dx) : a.id & 1 ? 1 : -1; hit++; }
+        }
+      }
+      if (!hit && !slow) continue;
+      const m = Math.hypot(ux, uy), w = m > 1 ? 1.3 / m : 1.3, back = Math.min(.45, slow * .7) * a.v; ux = ux * w - c * back; uy = uy * w - s * back;
+      const nx = a.x + ux * dt, ny = a.y + uy * dt, l = Math.hypot(ux, uy) || 1;
+      if (a.zone === 0) { a.x = nx; a.y = Math.max(.2, ny); } else if (this.nest.isOpen(nx + ux / l * .3, ny + uy / l * .3) && this.nest.walk(nx, ny)) { a.x = nx; a.y = ny; }
     }
   }
   /** Safety net: someone who walks without getting anywhere starts her job over. Counted, and the tests want it near zero. */
@@ -652,22 +680,23 @@ export class Sim {
       const fill = (q) => (this.cnt.crowd.get(q.id) || 0) / (q.rx * q.ry); r = null;
       for (let k = 0; k < 2 && all.length; k++) { const q = all[Math.floor(this.rng.next() * all.length)]; if (!r || fill(q) < fill(r)) r = q; }
       r = r || n.rooms[0];
-      a.room = r.id; this.spot(a, r);
+      a.room = r.id; this.spot(a, r, true);
     }
     if (!a.at) {
       const q = this.walkNest(a, n.roomField(r, this.t), a.tx, a.ty, dt);
       if (q) { a.at = 1; a.tm2 = this.rng.range(1.5, 6); if (q < 0) { a.at = 0; a.room = 0; } }
-    } else { a.v = 0; a.tm2 -= dt; if (a.tm2 <= 0) { if (this.rng.chance(.25)) a.newRoom = 1; else this.spot(a, r); } }
+    } else { a.v = 0; a.tm2 -= dt; if (a.tm2 <= 0) { if (this.rng.chance(.25)) a.newRoom = 1; else this.spot(a, r, true); } }
   }
   /** Choose where to stand in a room: the emptiest of a few places on the floor. */
-  spot(a, r) {
-    const y = this.nest.floorY(r); let bd = -1; a.at = 0;
-    for (let k = 0; k < 4; k++) {
-      const x = r.cx + this.rng.range(-.8, .8) * r.rx; let d = 9;
-      for (const q of this.ants) if (q !== a && q.room === r.id && q.zone === 1) d = Math.min(d, Math.abs(q.tx - x));
-      if (d > bd) { bd = d; a.tx = x; }
+  /** Pick a free place in a room. `wall`: when the floor is full, those with nothing to do sit on the back wall above it. */
+  spot(a, r, wall = false) {
+    const y = this.nest.floorY(r), full = wall && (this.cnt.crowd.get(r.id) || 0) > r.rx * 2.4; let bd = -1; a.at = 0;
+    for (let k = 0; k < (full ? 7 : 4); k++) {
+      const x = r.cx + this.rng.range(-.8, .8) * r.rx, up = full && k > 1 ? this.rng.range(.95, r.ry * 1.45) : this.rng.range(0, .3); let d = 9;
+      if (up > .5 && !inRoom(r, x, y + up + .35, .9)) continue;
+      for (const q of this.ants) if (q !== a && q.room === r.id && q.zone === 1) d = Math.min(d, Math.max(Math.abs(q.tx - x), Math.abs(q.ty - y - up) * (up > .5 || q.ty - y > .5 ? 1.2 : 0)));
+      if (d > bd) { bd = d; a.tx = x; a.ty = y + up; }
     }
-    a.ty = y + this.rng.range(0, .3);
   }
   thought(a) {
     const it = a.carry;
@@ -675,7 +704,7 @@ export class Sim {
     if (a.st === 'swap') return 'Changing hats';
     if (a.wet > .3) return 'Bobbing about on a leaf';
     if (a.job === PRINCESS) return 'Waiting for the last warm evening';
-    if (it) return { food: 'Hauling food home', dew: 'Carrying dew home', leaf: 'Taking leaf to the mushrooms', grain: 'Taking soil outside', brood: 'Moving one of the young', feed: 'Bringing dinner to a grub' }[it.k] || 'Busy';
+    if (it) return { food: 'Hauling food home', dew: 'Carrying dew home', leaf: 'Taking leaf to the mushrooms', grain: `Taking ${this.map.id === 'house' ? 'crumbled wall' : this.map.id === 'oak' ? 'wood chips' : this.map.stuff} outside`, brood: 'Moving one of the young', feed: 'Bringing dinner to a grub' }[it.k] || 'Busy';
     if (a.job === FORAGER) return { out: 'Off to follow the yellow trail', trail: 'Following her nose', reach: 'Nearly there', pick: 'Breaking off a piece', lost: 'The trail got too faint', scout: 'Having a look around', home: 'Going home' }[a.st] || 'Waiting for a good trail';
     if (a.job === SOLDIER) return { out: 'Answering the pink trail', trail: 'Answering the pink trail', hold: 'Holding this spot', fight: 'Fighting', home: 'Going home' }[a.st] || 'Waiting for a pink trail';
     if (a.job === DIGGER) return { bite: 'Digging', plug: 'Working on the door', seal: 'Sealing the gap', patch: 'Patching a hole' }[a.st] || 'Waiting for something to dig';
@@ -687,12 +716,13 @@ export class Sim {
   settle() {
     this.grid = null; this.nest.now = this.t; this.nest.settle(); this.trails.stroke = null; this.nestKeep(); this.trails.route(); this.tally(); this.findOptions(); this.alerts = computeAlerts(this);
   }
-  save() {
+  /** `text` gives the finished JSON, which saves copying everything twice. */
+  save(text) {
     this.settle();
     const o = { v: 2, map: this.map.id, seed: this.seed, rng: this.rng.s, level: this.level };
     for (const k of KEPT) if (this[k] !== undefined) o[k] = this[k];
     o.nest = this.nest.save(); o.trails = this.trails.save(); o.threats = this.threats.save();
-    return JSON.parse(JSON.stringify(o));
+    return text ? JSON.stringify(o) : JSON.parse(JSON.stringify(o));
   }
   static load(o) {
     o = JSON.parse(JSON.stringify(o));

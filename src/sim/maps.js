@@ -10,7 +10,7 @@ export const MAPS = {
     id: 'lawn', name: 'The back lawn', short: 'Back lawn', up: false, doorG: 1.6, winter: true,
     blurb: 'The gentle first garden. Picnics, beetles and one spider.',
     land: 'Soft soil and picnics. A kind place to start.',
-    soil: 'lawn',
+    soil: 'lawn', stuff: 'soil',
     inside: (x, y) => Math.abs(x) < WX - 1.5 && y > -DEPTH + 1.5,
     props: [
       P('toadstool', -9.5, 4.5, 1.25, .5), P('toadstool', -8, 5.6, .7, .3), P('toadstool', 12, 4.8, 1.35, .5), P('toadstool', -20, 16, 1.1, .5),
@@ -32,7 +32,7 @@ export const MAPS = {
     id: 'oak', name: 'The old oak', short: 'Old oak', up: true, doorG: .7, winter: true,
     blurb: 'The nest climbs a trunk instead of going down, and woodpeckers knock from outside.',
     land: 'Safe and dry. Food is far away.',
-    soil: 'wood',
+    soil: 'wood', stuff: 'wood',
     inside: (x, y) => {
       const w = 13.2 + 8 * Math.exp(-y / 3.2) + Math.sin(y * .35) * .7 + Math.max(0, y - 27) * .5;
       return Math.abs(x) < w - .9 && y < DEPTH - 1.5;
@@ -57,7 +57,7 @@ export const MAPS = {
     id: 'greenhouse', name: 'The greenhouse', short: 'Greenhouse', up: false, doorG: 1.6, winter: false,
     blurb: 'No winter and endless food, shared with three other colonies.',
     land: 'Food all year. Full of rivals.',
-    soil: 'compost',
+    soil: 'compost', stuff: 'compost',
     inside: (x, y) => Math.abs(x) < WX - 1.5 && y > -DEPTH + 1.5,
     props: [
       P('pot', -16, 14, 1.5, 3), P('pot', 19, 19, 1.7, 3.3), P('pot', -22, 27, 1.2, 2.5), P('tomatoplant', -9, 24, 1.2, .5), P('tomatoplant', 8, 12, 1.1, .5), P('tomatoplant', 14, 28, 1.2, .5),
@@ -76,10 +76,10 @@ export const MAPS = {
     id: 'house', name: 'The house', short: 'The house', up: true, doorG: .7, winter: true,
     blurb: 'Tunnels run through walls and floorboards. The kitchen is rich, and somebody owns a vacuum cleaner.',
     land: 'Endless crumbs. But people live there.',
-    soil: 'wall',
+    soil: 'wall', stuff: 'wall',
     inside: (x, y) => Math.abs(x) < WX - 1.5 && y < DEPTH - 1.5,
     props: [
-      P('chairleg', -15, 12, 1, 1), P('chairleg', -15, 24, 1, 1), P('chairleg', -5, 25, 1, 1), P('chairleg', -5.6, 13, 1, 1),
+      P('chairleg', -19.6, 11, 1, 1), P('chairleg', -19, 23, 1, 1), P('chairleg', -9, 24, 1, 1), P('chairleg', -9.8, 12.5, 1, 1),
       P('bowl', 19, 9, 1.1, 3.4), P('button', 6, 8, 1, 0), P('toy', 22, 25, 1, 2.1), P('button', -22, 18, 1.2, 0), P('cork', 9, 22, 1, .9),
     ],
     clover: [[-23, 7], [14, 19], [2, 29]],

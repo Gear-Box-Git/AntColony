@@ -42,14 +42,14 @@ export class UI {
     const br = (this.brush = el('div', 'card brush', '<div class="bs" role="group" aria-label="Scent brush"></div><div class="sc"><span>Scent</span><div class="bar" role="meter" aria-label="Scent left" aria-valuemin="0" aria-valuemax="100"><b class="g"></b><b class="f"></b><b class="pv"></b></div></div>'));
     this.brushes = BRUSH.map((q, i) => { const e = btn('', `<span style="--c:${q.color}">${icon(q.icon)}</span><em>${q.name}</em>`, q.name, () => { g.setBrush(i); this.sound('tap'); }); br.firstChild.append(e); return e; });
     [this.scG, this.scF, this.scP] = br.querySelectorAll('.bar b'); this.scBar = br.querySelector('.bar');
-    this.alert = el('div', 'card alert off', '', { role: 'status' }); this.alert.addEventListener('click', (e) => { if (e.target.closest('button')) return; const c = this.card; if (c && c.at) { g.flyTo(c.at); this.sound('tap'); } });
+    this.alert = el('div', 'card alert off', '', { role: 'status' }); this.alert.addEventListener('click', (e) => { if (e.target.closest('button')) return; const c = this.card; if (c && c.at) { g.flyTo(c.at); this.chase = 1.8; this.chaseK = c.key; this.sound('tap'); } });
     this.alert.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === this.alert && this.card && this.card.at) g.flyTo(this.card.at); });
     H.append(this.vign, this.tags.root, this.tut.root, this.season, c, st, b, this.ring.el, this.ring.jobs, br, this.alert);
   }
   layout() {
     const w = innerWidth, h = innerHeight, s = this.game.settings || {}, small = w < 900 || h < 560;
     let k = small ? Math.max(.8, Math.min(1, Math.min(w / 700, h / 560))) : Math.max(.88, Math.min(w / 1600, h / 900)); k *= s.uiScale || 1;
-    k = Math.min(k, (w - 20) / 424, h / 440); this.k = k; const W = w / k, H = h / k, stack = W < 800, compact = W < 1135 || stack, short = H < 620 && !stack, R = this.root;
+    k = Math.min(k, (w - 20) / 424, h / 440, small ? 9 : w / 975); this.k = k; const W = w / k, H = h / k, stack = W < 800, compact = W < 1135 || stack, short = H < 620 && !stack, R = this.root;
     css(R, '--k', k.toFixed(4)); cls(R, 'stack', stack); cls(R, 'compact', compact); cls(R, 'short', short); cls(R, 'mid', W < 1080 && !stack); cls(R, 'tight', H < 800 && !short && !stack); this.stack = stack; this.compact = compact; this.short = short;
     const m = short ? 14 : 25; css(R, '--aw', Math.round(stack ? Math.min(310, W - 24 - 179 - 9) : Math.min(290, (W - 420) / 2 - m - 14)) * k + 'px'); this.rectT = 0; for (const t of this.tags.map.values()) t.w = 0;
   }
@@ -69,7 +69,7 @@ export class UI {
       this.state = st; this.over = false; this.cancelPick(); this.screens.clear(); this.held = 0; cls(this.hud, 'off', st !== 'play'); if (st === 'title') this.screens.title(); else this.closePop(); if (st !== 'play') { this.ring.toggleJobs && this.ring.open && this.ring.toggleJobs(false); this.tags.clear(); this.cursorOff(); }
     }
     this.stepToasts(dt); const s = g.sim; if (st !== 'play' || !s) return;
-    if (s !== this.sim) { this.sim = s; this.tags.clear(); this.card = null; this.cardKey = ''; this.lastScent = s.scent; this.spent = 0; this.known = {}; this.calmT = 0; this.shown = 0; this.tut.begin(s); this.rectT = 0; for (const q of this.sN) q.v = -1; }
+    if (s !== this.sim) { this.sim = s; this.tags.clear(); this.card = this.al = this.calm = null; this.cardKey = ''; this.lastScent = s.scent; this.spent = 0; this.known = {}; this.calmT = 0; this.shown = 0; this.tut.begin(s); this.rectT = 0; for (const q of this.sN) q.v = -1; }
     this.stroke = !!(s.trails && s.trails.stroke); this.ring.update(dt); this.tut.update(dt); this.stepBrush(s, dt);
     this.slow = (this.slow || 0) - dt; if (this.slow <= 0) { this.slow = .12; this.stepTop(s); this.stepBoss(s); }
     this.stepCard(s, dt); this.rectT -= dt; if (this.rectT <= 0) { this.rectT = .5; this.measure(); } this.tags.update(dt, this.rects);
@@ -115,9 +115,10 @@ export class UI {
   // ---------------------------------------------------------------- the one card in the corner
   stepCard(s, dt) {
     const T = this.tut, g = this.game, now = (this.now = (this.now || 0) + dt); let c = null, L = T.lesson(), al = this.pickAlert(s, dt);
-    if (T.card) c = { ...T.card, key: 'F' + T.card.key, ok: 'Got it', first: 1, hot: T.card.stop, note: T.card.stop ? 'The clock is stopped while you read.' : '' };
+    if (T.card && !T.hush) c = { ...T.card, key: 'F' + T.card.key, ok: 'Got it', first: 1, hot: T.card.stop, note: T.card.stop ? 'The clock is stopped while you read.' : '' };
     else if (al && (al.pri >= 80 || !L) && !(L && al.pri < 60)) c = { key: al.id, icon: al.icon, title: al.title, text: esc(al.text), at: al.at, hot: al.pri >= 85, note: this.stopFor === al.id && g.speed === 0 ? 'Stopped so you can think. You can paint now.' : '' };
     else if (L) c = L; else c = this.calmCard(s, dt);
+    if (this.chase > 0) { this.chase -= dt; if (c && c.at && c.key === this.chaseK && !g.input?.mode && !g.input?.keys.size) { const r = g.stage.rig; r.flyTo(c.at, r.td); } else this.chase = 0; } // trouble walks: keep it in view until the camera has caught up
     if (c && this.cardKey === c.key && !c.first && !c.skip) { /* same card, only the words may change */ }
     this.card = c; const A = this.alert; if (!c) { if (this.cardKey) { this.cardKey = ''; this.rectT = 0; } cls(A, 'off', true); attr(A, 'aria-hidden', 'true'); A.tabIndex = -1; return; }
     if (this.cardKey !== c.key) {
@@ -135,10 +136,10 @@ export class UI {
     if (cur) { h.a = cur; h.gone = 0; } else if (h && (h.gone += dt) > .9) this.al = null;
     const H = this.al; if (top && (!H || (top.id !== H.id && (top.pri >= H.a.pri + 10 || (H.age > 3 && (H.gone || top.pri > H.a.pri)))))) {
       if (!H && top.pri < 60 && this.known[top.id] && t - this.known[top.id] < 12) return null;    // do not nag about small things
-      this.al = { id: top.id, a: top, age: 0, gone: 0 }; const seen = this.known[top.id]; if (top.pri >= 45 && !this.tut.card && (seen === undefined || t - seen > 25)) this.sound('alert');
-      if (top.pri >= 88 && this.game.settings.autoPause !== false && this.game.speed > 0 && (seen === undefined || t - seen > DAY) && !this.tut.forAlert(top) && !this.tut.card) { this.game.setSpeed(0); this.stopFor = top.id; }
+      this.al = { id: top.id, a: top, age: 0, gone: 0 }; const seen = this.known[top.id]; if (top.pri >= 45 && (!this.tut.card || this.tut.hush) && (seen === undefined || t - seen > 25)) this.sound('alert');
+      if (top.pri >= 88 && this.game.settings.autoPause !== false && this.game.speed > 0 && (seen === undefined || t - seen > DAY) && !this.tut.forAlert(top) && (!this.tut.card || this.tut.hush)) { this.game.setSpeed(0); this.stopFor = top.id; }
     }
-    if (this.al) { this.known[this.al.id] = t; const a = this.al; if (a.a.pri < 45 && a.age > 14) { a.quiet = 1; } if (a.quiet && a.age < 60) return null; if (a.quiet) { a.quiet = 0; a.age = 0; } return a.a; } return null;
+    if (this.al) { this.known[this.al.id] = t; const a = this.al; if (a.a.pri >= 45) a.quiet = 0; else if (a.age > 14) a.quiet = 1; if (a.quiet && a.age < 60) return null; if (a.quiet) { a.quiet = 0; a.age = 0; } return a.a; } return null;
   }
   calmCard(s, dt) {
     const S = this.game.settings; if (S.hints === false) return null; this.calmT += dt;
@@ -199,7 +200,7 @@ export class UI {
       : i === 1 ? `<h3>Dew</h3>${Math.floor(s.dew)} of ${Math.floor(s.dewCap)} stored.${bar(s.dew / Math.max(1, s.dewCap), COL.dew)}The queen drinks it to make scent for you to paint with. Without dew, scent comes back at half speed.` : `<h3>Mushrooms</h3>${Math.floor(s.shrooms)} grown.${bar(s.shrooms / Math.max(1, s.nest.rooms.reduce((q, r) => q + (r.kind === 'farm' && r.done ? r.cap : 0), 0)), COL.mush)}They grow on clover in a mushroom farm. From day 38 the queen needs them to raise princesses.`;
     this.showPop(n, b, 'store' + i);
   }
-  yearPop() { const s = this.game.sim, n = el('div'); n.innerHTML = `<h3>${s.map.name}, year ${s.year}</h3><div class="bar" style="background:linear-gradient(90deg,#7ed957 33.3%,#ffcf1f 33.3% 66.6%,#f08a4b 66.6%)"><b style="background:#3b1024;width:calc(var(--k)*5px);transform:none;margin-left:${(Math.min(.985, s.t / DAY / DAYS) * 100).toFixed(1)}%"></b></div>Spring to day 20, summer to day 40, autumn to day 60. On the last evening the princesses fly.${s.princesses ? ` You have <b>${s.princesses}</b>.` : ''}`; this.showPop(n, this.season, 'year'); }
+  yearPop() { const s = this.game.sim, n = el('div'); n.innerHTML = `<h3>${s.map.name}, year ${s.year}</h3><div class="bar" style="background:linear-gradient(90deg,#7ed957 33.3%,#ffcf1f 33.3% 66.6%,#f08a4b 66.6%)"><b style="background:#3b1024;width:calc(var(--k)*5px);transform:none;margin-left:${(Math.min(.985, s.t / DAY / DAYS) * 100).toFixed(1)}%"></b></div>${s.map.winter === false ? 'There are no seasons under glass, and no winter.' : 'Spring to day 20, summer to day 40, autumn to day 60.'} On the last evening the princesses fly.${s.princesses ? ` You have <b>${s.princesses}</b>.` : ''}`; this.showPop(n, this.season, 'year'); }
 
   /** Ask what a new room is for. Resolves to a kind, or null. */
   pickRoom({ cx, cy, rx, ry, x, y }) {
@@ -209,9 +210,16 @@ export class UI {
       const n = el('div', 'card pick', `<div class="hd"><div><h3>What goes in here?</h3><p>${enough ? `Digging it costs ${cost} scent.` : `It costs ${cost} scent and you have ${Math.floor(s.scent)}.`}</p></div></div><div class="g"></div>`, { role: 'dialog', 'aria-label': 'Choose a room' }), g = n.querySelector('.g'), end = (v) => { if (this.picking !== end) return; this.picking = null; n.remove(); removeEventListener('pointerdown', out, true); this.sound(v ? 'good' : 'close'); done(v); }, out = (e) => { if (!n.contains(e.target)) { e.stopPropagation(); e.preventDefault(); end(null); } };
       n.querySelector('.hd').append(btn('round', icon('cross'), 'Cancel', () => end(null)));
       for (const k of ['nursery', 'larder', 'dew', 'farm', 'post']) { const [ic] = ROOM_LOOK[k], c = { nursery: '#ffd9bd', larder: '#ffd0d6', dew: '#ffe7b3', farm: '#c9f4ee', post: '#ffd3e1' }[k], [t, q] = note[k], h = have(k), b = btn('', `<span class="o" style="--c:${c}">${icon(ic)}${q ? `<u>${icon(q > 0 ? 'star' : 'warn')}</u>` : ''}</span><b>${ROOM[k].name}</b><small>${t}${h ? `. You have ${h}` : ''}</small>`, '', () => end(k)); g.append(b); }
-      this.root.append(n); const W = n.offsetWidth, H = n.offsetHeight, m = 8 * this.k, room = 60 * this.k; let ty = y + room; if (ty + H > innerHeight - m) ty = y - room - H; n.style.left = Math.max(m, Math.min(innerWidth - W - m, x - W / 2)) + 'px'; n.style.top = Math.max(m, Math.min(innerHeight - H - m, ty)) + 'px';
+      this.root.append(n); const W = n.offsetWidth, H = n.offsetHeight, m = 8 * this.k, [px, py] = this.placeBy(W, H, x, y, rx, ry, m); n.style.left = px + 'px'; n.style.top = py + 'px';
       this.picking = end; this.pickEl = n; this.sound('open'); setTimeout(() => this.picking === end && addEventListener('pointerdown', out, true), 60); const f = g.children[have('nursery') ? 1 : 0]; f.focus({ preventScroll: true });
     });
+  }
+  /** The best spot for a window beside something in the world: off the fixed cards, off the thing itself, and close to it. */
+  placeBy(W, H, x, y, rx, ry, m) {
+    this.measure(); const p = this.game.stage.view.px, me = [x - rx * p, y - ry * p, rx * p * 2, ry * p * 2], X = Math.max(m, innerWidth - W - m), Y = Math.max(m, innerHeight - H - m); let best = [m, m], bc = 1e18;
+    const hit = (a, b, r) => Math.max(0, Math.min(a + W + m, r[0] + r[2]) - Math.max(a - m, r[0])) * Math.max(0, Math.min(b + H + m, r[1] + r[3]) - Math.max(b - m, r[1]));
+    for (let i = 0; i <= 24; i++) for (let j = 0; j <= 24; j++) { const a = m + (X - m) * i / 24, b = m + (Y - m) * j / 24; let c = hit(a, b, me) * 2 + Math.hypot(a + W / 2 - x, b + H / 2 - y) * 12; for (const r of this.rects) c += hit(a, b, r) * 5; if (c < bc) { bc = c; best = [a, b]; } }
+    return best;
   }
   cancelPick() { if (this.picking) this.picking(null); }
   openMenu() { if (this.state === 'play' && !this.screens.open) { this.cancelPick(); this.screens.pause(); } }
@@ -224,8 +232,10 @@ export class UI {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (k === 'Escape') { if (this.picking) this.cancelPick(); else if (S.open) { if (!S.top.root) S.pop(); } else if (this.pop) this.closePop(); else if (this.ring.open) this.ring.toggleJobs(false); else if (this.state === 'play') this.openMenu(); else return false; return stop(); }
     const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
-    if (this.blocking) { if (d) { if (A && A.type === 'range') return true; if (S.top && S.top.arrows && d[0] && !this.picking) S.top.arrows(d[0]); else this.nav(d[0], d[1]); return stop(); } return k !== 'F11' && k !== 'F12'; }
-    if (k === 'Tab') { if (!inUI && this.state === 'play') { this.brushes[this.game.brush].focus(); return stop(); } return true; }
+    if (this.blocking) { if (d) { if (A && A.type === 'range' && d[0]) return true; if (S.top && S.top.arrows && d[0] && !this.picking) S.top.arrows(d[0]); else this.nav(d[0], d[1]); return stop(); }
+      if (k === 'Tab') { const w = this.picking ? this.pickEl : S.top.node, L = [...w.querySelectorAll('button,input')].filter((q) => q.offsetParent && getComputedStyle(q).visibility !== 'hidden'), i = L.indexOf(A); if (L.length) { const n = L[(i + (e.shiftKey ? L.length - (i < 0 ? 0 : 1) : 1)) % L.length]; n.focus(); n.scrollIntoView({ block: 'nearest' }); } return stop(); }   // stay inside the window
+      return k !== 'F11' && k !== 'F12'; }
+    if (k === 'Tab') { if (this.state !== 'play') return true; const L = [...this.hud.querySelectorAll('button,[tabindex="0"]')].filter((q) => { const s = getComputedStyle(q); return (q.offsetParent || q.closest('svg')) && s.visibility !== 'hidden' && s.pointerEvents !== 'none' && s.opacity !== '0'; }), i = inUI ? L.indexOf(A) : -1; (i < 0 ? this.brushes[this.game.brush] : L[(i + (e.shiftKey ? L.length - 1 : 1)) % L.length]).focus(); return stop(); }
     if (this.state !== 'play') return false;
     if (inUI && A.matches(':focus-visible') && (k === ' ' || k === 'Enter' || (d && A.closest('.ring')))) return true;   // the focused control deals with it
     if (e.repeat && !d) return k === ' '; const i = '1234'.indexOf(k); if (k.length === 1 && i >= 0) { this.game.setBrush(i); this.sound('tap'); return stop(); }

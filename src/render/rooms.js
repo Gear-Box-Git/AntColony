@@ -2,7 +2,7 @@
 // mould and woodpecker holes. All instanced; still life is rebuilt only when a store changes.
 import * as THREE from 'three';
 import { FLOOR } from '../sim/nest.js';
-import { hash, clamp, sm, Pool, tint, merge, lump, ball, tube, toy } from './nestkit.js';
+import { hash, clamp, sm, Pool, tint, merge, lump, ball, tube, toy, setDet, few } from './nestkit.js';
 
 const C = (h) => new THREE.Color(h), GOLD = C(0xffc83a);
 /** Height of the roof of a room at x. */
@@ -11,14 +11,14 @@ const roof = (r, x) => r.cy + r.ry * Math.max(0, 1 - (Math.abs(x - r.cx) / r.rx)
 // ---- toy shapes, all about one unit across ----
 function crumbs() { const l = []; for (let i = 0; i < 6; i++) l.push(lump(.3 - (i % 3) * .05, 1, .11, i * 1.7, 2.6).translate(Math.cos(i * 2.4) * .22, (i % 3) * .14 - .14, Math.sin(i * 2.4) * .2)); return tint(merge(l), (x, y, z) => C(0xf7d27a).lerp(C(0xffecb0), sm(-.2, .5, y)).lerp(C(0xdba04e), hash(Math.round(x * 9), Math.round(z * 9 + y * 5)) * .35)); }
 function raspberry() {
-  const l = []; for (let k = 0; k < 5; k++) { const a = k / 4, y = .42 - a * .84, R = .5 * Math.sqrt(Math.max(.05, 1 - (a - .38) ** 2 * 2.1)), n = Math.max(3, Math.round(R * 14)); for (let i = 0; i < n; i++) { const h = i / n * 6.283 + k * .5; l.push(tint(ball(.16, Math.cos(h) * R * .82, y, Math.sin(h) * R * .82, 7, 5), (x, yy) => C(0xe5203f).lerp(C(0xff5a68), sm(-.1, .15, yy - y)))); } }
+  const l = []; for (let k = 0; k < 5; k++) { const a = k / 4, y = .42 - a * .84, R = .5 * Math.sqrt(Math.max(.05, 1 - (a - .38) ** 2 * 2.1)), n = Math.max(3, Math.round(R * few(14, 9))), b = few(16, 21) / 100; for (let i = 0; i < n; i++) { const h = i / n * 6.283 + k * .5; l.push(tint(ball(b, Math.cos(h) * R * .82, y, Math.sin(h) * R * .82, 7, 5), (x, yy) => C(0xe5203f).lerp(C(0xff5a68), sm(-.1, .15, yy - y)))); } }
   l.push(tint(ball(.42, 0, 0, 0, 10, 8), 0xb0142e)); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; l.push(tint(new THREE.ConeGeometry(.1, .42, 5).scale(1, 1, .4).rotateZ(1.25).translate(-.2, .5, 0).rotateY(a), 0x43b545)); } return merge(l);
 }
 const seed = () => tint(ball(.5, 0, 0, 0, 14, 10, 1, .62, .62), (x) => C(0xf4c83a).lerp(C(0xffee8e), sm(-.5, .5, x)));
 function beeBit() { return tint(ball(.5, 0, 0, 0, 20, 12, 1, .74, .74), (x) => (Math.abs(((x + 5.06) * 4.4) % 1 - .5) < .24 ? 0x7a3c18 : 0xffb52a)); }
 function blueberry() { const g = ball(.5, 0, 0, 0, 18, 14), l = [tint(g, (x, y) => C(0x2f45c8).lerp(C(0x5a78f0), sm(.1, .5, y)))]; for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; l.push(tint(new THREE.ConeGeometry(.09, .2, 5).translate(Math.cos(a) * .15, .53, Math.sin(a) * .15), 0x24308e)); } return merge(l); }
 function mushroom() {
-  const cap = new THREE.LatheGeometry([[0, .98], [.16, .97], [.32, .91], [.45, .8], [.52, .66], [.52, .59], [.46, .56], [.3, .6], [.08, .62]].reverse().map((p) => new THREE.Vector2(...p)), 18);
+  const cap = new THREE.LatheGeometry([[0, .98], [.16, .97], [.32, .91], [.45, .8], [.52, .66], [.52, .59], [.46, .56], [.3, .6], [.08, .62]].reverse().map((p) => new THREE.Vector2(...p)), few(18, 9));
   const st = new THREE.LatheGeometry([[.13, 0], [.1, .12], [.085, .4], [.1, .64]].map((p) => new THREE.Vector2(...p)), 10); const l = [tint(cap, (x, y) => (y < .61 ? 0xcff8f0 : C(0x1fc3c8).lerp(C(0x62ebe4), sm(.6, 1, y)))), tint(st, 0xd8f3e4)];
   for (let i = 0; i < 6; i++) { const a = i * 1.1 + .3, R = .2 + (i % 2) * .15, y = .955 - R * R * .75; l.push(tint(ball(.05, Math.cos(a) * R, y, Math.sin(a) * R, 7, 5, 1, .5, 1), 0xd6fffb)); } return merge(l);
 }
@@ -34,7 +34,7 @@ function larva() {
 }
 function pupa() { const g = ball(.5, 0, .34, 0, 22, 14, 1, .66, .66), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), k = 1 + .045 * Math.cos((x + .5) * 34); p.setY(i, .34 + (p.getY(i) - .34) * k); p.setZ(i, p.getZ(i) * k); } g.computeVertexNormals(); return merge([tint(g, (x, y) => C(0xf2dcb4).lerp(C(0xfff6e0), sm(.1, .55, y)).lerp(C(0xd8a874), .5 * sm(.35, .48, Math.abs(x)))), tint(ball(.035, .3, .5, .24, 6, 5), 0x4a1a22), tint(ball(.035, .2, .56, .26, 6, 5), 0x4a1a22)]); }
 function crown() { const l = [tint(new THREE.CylinderGeometry(.17, .15, .1, 12, 1, true), 0xffc21e)]; for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; l.push(tint(new THREE.CylinderGeometry(.012, .035, .17, 5).translate(Math.cos(a) * .16, .11, Math.sin(a) * .16), 0xffc21e), tint(ball(.045, Math.cos(a) * .17, .2, Math.sin(a) * .17, 7, 6), 0xffe066)); } return merge(l); }
-function cushion() { let g = new THREE.IcosahedronGeometry(1, 5); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = Math.sin(x * 17 + z * 5) * Math.cos(z * 19 - x * 4) * .035 + Math.sin(x * 37) * Math.cos(z * 41 + y * 13) * .02; p.setXYZ(i, x * (1 + n), Math.sign(y) * Math.abs(y) ** 1.25 * (1 + n * 2.5), z * (1 + n)); } g = merge([g]); g.computeVertexNormals(); return tint(g, (x, y, z) => C(0x2f9a3c).lerp(C(0x7ad24e), clamp(.45 + y * .3 + Math.sin(x * 17 + z * 5) * Math.cos(z * 19 - x * 4) * .5))); }
+function cushion() { let g = new THREE.IcosahedronGeometry(1, few(5, 3)); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = Math.sin(x * 17 + z * 5) * Math.cos(z * 19 - x * 4) * .035 + Math.sin(x * 37) * Math.cos(z * 41 + y * 13) * .02; p.setXYZ(i, x * (1 + n), Math.sign(y) * Math.abs(y) ** 1.25 * (1 + n * 2.5), z * (1 + n)); } g = merge([g]); g.computeVertexNormals(); return tint(g, (x, y, z) => C(0x2f9a3c).lerp(C(0x7ad24e), clamp(.45 + y * .3 + Math.sin(x * 17 + z * 5) * Math.cos(z * 19 - x * 4) * .5))); }
 function acornCap() { const g = new THREE.SphereGeometry(.5, 18, 9, 0, 6.2832, 0, 1.6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + .05 * Math.sin(a * 9 + y * 16) * Math.sin(a * 9 - y * 16); p.setXYZ(i, x * k, y * .8 * k, z * k); } g.computeVertexNormals(); return merge([tint(g, (x, y) => C(0x9a5a24).lerp(C(0xc98440), sm(0, .4, y))), tint(new THREE.CylinderGeometry(.045, .07, .2, 7).translate(0, .46, 0), 0x7a4420), tint(new THREE.CircleGeometry(.49, 18).rotateX(Math.PI / 2), 0x6a3a1c), tint(new THREE.TorusGeometry(.48, .05, 6, 18).rotateX(Math.PI / 2), 0xb87434)]); }
 function rack() {   // a twig rail with thorn spears leaning on it, and two pegs above
   const l = [tint(tube([[-1.15, .52, .1, .06], [0, .56, .14, .055], [1.15, .5, .1, .05]], 7), 0xc07f4a)]; for (const s of [-1, 1]) l.push(tint(tube([[s * 1, 0, .12, .07], [s * .98, .4, .12, .06], [s * 1.02, .72, .1, .045]], 7), 0xb06e3e));
@@ -52,7 +52,7 @@ function splinters() { const l = []; for (let i = 0; i < 17; i++) { const a = i 
 export class Rooms {
   constructor(ctx) {
     this.ctx = ctx; const g = (this.group = new THREE.Group()); g.name = 'rooms'; ctx.scene.add(g); const hi = ctx.quality !== 'low';
-    const clayM = (this.mat = toy()), P = (geo, max, mat = clayM, o) => new Pool(g, geo, mat, max, { cast: hi, ...o });
+    const clayM = (this.mat = toy()), P = (make, max, mat = clayM, o) => { setDet(ctx.quality === 'high' ? 1 : .8); const p = new Pool(g, make(), mat, max, { cast: hi, ...o }); setDet({ high: .5, medium: .42, low: .34 }[ctx.quality] || .5); p.near = p.mesh.geometry; p.mesh.pool = p; p.cast = p.mesh.castShadow; p.far = make(); setDet(1); if (p.mesh.castShadow) ctx.stage?.casts?.(p.mesh, p.far); return p; };
     const glowM = (this.glowM = toy({ glow: .2, roughness: .3 })), soft = toy({ roughness: .85, rim: .35, rimColor: 0xcfe88a });
     const dew = (this.dewM = toy({ roughness: .12, envMapIntensity: 1 })), base = dew.onBeforeCompile; dew.customProgramCacheKey = () => 'dewglobe';
     dew.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader.replace('totalEmissiveRadiance += vColor.rgb*uGlow;', /* glsl */`
@@ -60,11 +60,11 @@ export class Rooms {
       diffuseColor.rgb = mix(vec3(.42,.07,.0), vec3(.6,.22,.0), nv); totalEmissiveRadiance += mix(vec3(.75,.13,0.), vec3(1.5,.86,.03), pow(nv,1.5)*(.25+.75*low))*uGlow;`); }; dew.userData.glow.value = .6;
     const young = (this.youngM = toy({ roughness: .5, wriggle: true, glow: .1 }));
     this.p = {
-      item: [P(crumbs(), 150), P(raspberry(), 60), P(seed(), 200), P(beeBit(), 110), P(blueberry(), 90)],
-      globe: P(globe(), 90, dew), hold: P(holder(), 90), mush: P(mushroom(), 170, glowM), pad: P(cushion(), 14, soft),
-      egg: P(egg(), 160, young, { color: 1 }), larva: P(larva(), 160, young, { color: 1 }), pupa: P(pupa(), 120, young, { color: 1 }), crown: P(crown(), 24),
-      cap: P(acornCap(), 50), rack: P(rack(), 12), peg: P(peg(), 50), fuzz: P(fuzz(), 170, toy({ roughness: .95, rim: .55, rimColor: 0xe8f8dc })),
-      hole: P(dayHole(), 6, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), { cast: false, receive: false }), splint: P(splinters(), 6),
+      item: [P(crumbs, 150), P(raspberry, 60), P(seed, 200), P(beeBit, 110), P(blueberry, 90)],
+      globe: P(globe, 90, dew), hold: P(holder, 90), mush: P(mushroom, 170, glowM), pad: P(cushion, 14, soft),
+      egg: P(egg, 160, young, { color: 1 }), larva: P(larva, 160, young, { color: 1 }), pupa: P(pupa, 120, young, { color: 1 }), crown: P(crown, 24),
+      cap: P(acornCap, 50), rack: P(rack, 12), peg: P(peg, 50), fuzz: P(fuzz, 170, toy({ roughness: .95, rim: .55, rimColor: 0xe8f8dc })),
+      hole: P(dayHole, 6, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, fog: false }), { cast: false, receive: false }), splint: P(splinters, 6),
     };
     this.box = [0, 0, 0, 0]; this.v = new THREE.Vector3(); this.sig = NaN; this.piles = new Map(); this.shown = new Map(); this.t = 0;
   }
@@ -79,6 +79,12 @@ export class Rooms {
     const k = r.id + ':' + r.rx + ':' + r.ry; let s = this.piles.get(k); if (s) return s; s = []; const gap = .56;
     for (let row = 0; row < 5; row++) for (let d = 0; d < 2; d++) { const w = r.rx * (.8 - row * .13) - d * .1; for (let x = -w; x <= w; x += gap) { const i = s.length, X = r.cx + x + (row % 2) * gap * .5 + (hash(i, r.id) - .5) * .16, Y = y + .24 + row * .4; if (Math.abs(X - r.cx) > r.rx * .86 || Y > roof(r, X) - .5) continue; s.push({ x: X, y: Y, z: -1.72 + d * .5 + (hash(i, 3) - .5) * .12, o: row * 1.3 + Math.abs(x) / r.rx * 1.9 + d * .35 + hash(i, 8) * .5, h: hash(i, r.id + 2), a: hash(i, 7) * 6.28 }); } }
     s.sort((a, b) => a.o - b.o); this.piles.set(k, s); return s;
+  }
+  /** The longest stretch of whole floor in a room as [middle, half width], so a mat never hangs over a tunnel mouth. */
+  ledge(n, r, y, w) {
+    let b = 0, m = r.cx, a = NaN; const lo = r.cx - w, hi = r.cx + w;
+    for (let x = lo; ; x += .15) { const gone = x > hi || n.isOpen(x, y - .4); if (gone) { if (x - a > b) { b = x - a; m = (x + a) / 2; } a = NaN; } else if (a !== a) a = x; if (x > hi) break; }
+    return [m, Math.max(.01, b / 2)];
   }
   still(sim, n) {
     const { item, globe, hold, mush, pad, cap, rack, peg, fuzz: fz, hole, splint } = this.p, all = [...item, globe, hold, mush, pad, cap, rack, peg, fz, hole, splint]; for (const p of all) p.begin();
@@ -97,10 +103,10 @@ export class Rooms {
       } else if (r.kind === 'dew' && ready) {
         const c = Math.max(3, Math.round(r.rx * 1.45)), w = r.rx * .74; for (let k = 0; k < c; k++) { const x = r.cx + (c > 1 ? (k / (c - 1) * 2 - 1) * w : 0) + (hash(k, r.id) - .5) * .12, top = roof(r, x) - .02, z = -1.05 - (k % 2) * .42 - hash(k, 3) * .15, v = clamp(f * 1.15 + (hash(k, r.id + 4) - .5) * .3 * (f > .02 ? 1 : 0)), R = Math.min(.12 + .47 * Math.cbrt(Math.max(0, v)) * (.85 + hash(k, 9) * .25), r.ry * .4); hold.put(x, top - .1, z, 1.05); globe.put(x, top - .16 - R * .92, z, R, R * 1.05, R); }
       } else if (r.kind === 'farm' && ready) {
-        const leaf = clamp((r.leaf || 0) / (r.cap || 1)); pad.put(r.cx, y - .06, -1.15, r.rx * .8, .2 + leaf * .14, .85);
-        const c = Math.round(5 + clamp(f) * Math.min(26, r.rx * 4.6)); for (let k = 0; k < c; k++) { const a = (k * .618 + r.id * .1) % 1, x = r.cx + (a * 2 - 1) * r.rx * .74, e = 1 - Math.abs(a * 2 - 1) ** 3, big = (k % 3 === 0 ? 1.15 : k % 3 === 1 ? .8 : .55) * (.35 + .65 * Math.min(1, f * 1.7 + .12)) * (.85 + hash(k, 2) * .3), z = k % 3 === 0 ? -1.55 - hash(k, 4) * .2 : k % 3 === 1 ? -1.15 : -.75 - hash(k, 4) * .2; const H = Math.min(big, (roof(r, x) - y) * .7); mush.put(x, y + .02 + .1 * e, z, H, H, H, (hash(k, 5) - .5) * .25, k, 0); }
+        const leaf = clamp((r.leaf || 0) / (r.cap || 1)); const L = this.ledge(n, r, y, r.rx * .8); if (L[1] > .5) pad.put(L[0], y - .06, -1.15, L[1], .2 + leaf * .14, .85);
+        const c = Math.round(5 + clamp(f) * Math.min(26, r.rx * 4.6)); for (let k = 0; k < c; k++) { const a = (k * .618 + r.id * .1) % 1, x = L[0] + (a * 2 - 1) * L[1] * .92, e = 1 - Math.abs(a * 2 - 1) ** 3, big = (k % 3 === 0 ? 1.15 : k % 3 === 1 ? .8 : .55) * (.35 + .65 * Math.min(1, f * 1.7 + .12)) * (.85 + hash(k, 2) * .3), z = k % 3 === 0 ? -1.55 - hash(k, 4) * .2 : k % 3 === 1 ? -1.15 : -.75 - hash(k, 4) * .2; const H = Math.min(big, (roof(r, x) - y) * .7); mush.put(x, y + .02 + .1 * e, z, H, H, H, (hash(k, 5) - .5) * .25, k, 0); }
       } else if (r.kind === 'queen' && ready) pad.put(sim.queen.x + .1, y - .08, -.98, 2.3, .32, .92);
-      else if (r.kind === 'nursery' && ready) { pad.put(r.cx - r.rx * .05, y - .1, -1.3, r.rx * .7, .17, .7); }
+      else if (r.kind === 'nursery' && ready) { const L = this.ledge(n, r, y, r.rx * .7); if (L[1] > .5) pad.put(L[0], y - .1, -1.3, L[1], .17, .7); }
       else if (r.kind === 'post' && ready) {
         const s = Math.min(1.25, r.rx * .36); rack.put(r.cx - r.rx * .36, y, -1.85, s, s, s); const c = Math.max(3, Math.floor(r.rx * 1.15)); for (let k = 0; k < c; k++) { const x = r.cx + ((k + .5) / c * 2 - 1) * r.rx * .66, Y = Math.min(roof(r, x) - .5, r.cy + r.ry * (.44 - (k % 2) * .26)); peg.put(x, Y - .06, -2.05, 1); cap.put(x, Y + .02, -1.68, .85, .85, .85, (hash(k, 1) - .5) * .3, (hash(k, 2) - .5) * .5, .95); }
       }
@@ -121,12 +127,14 @@ export class Rooms {
     e.end(); l.end(); u.end(); c.end();
   }
   update(sim, view, dt) {
+    this.group.visible = view.nest !== false; const px = view.px * (this.ctx.renderer?.getPixelRatio?.() || 1), far = px < (this.isFar ? 66 : 60) * { high: 1, medium: 1.45, low: 9 }[this.ctx.quality]; const cast = this.ctx.quality !== 'low' && px > (this.casting ? 43 : 47); if (cast !== this.casting) { this.casting = cast; this.group.traverse((o) => { if (o.pool && o.pool.cast) o.castShadow = cast; }); }   // from high up the shadow of a berry is a pixel or two
+    if (far !== this.isFar) { this.isFar = far; this.group.traverse((o) => { if (o.pool) o.geometry = far ? o.pool.far : o.pool.near; }); }
     const n = sim.nest; this.t = view.time; this.youngM.userData.time.value = view.time % 1000;
     this.look(view.camera); const nt = view.night, dim = Math.max(nt, view.storm * .5); this.glowM.userData.glow.value = .17 + dim * .3; this.dewM.userData.glow.value = .78 + dim * .2 + Math.sin(view.time * 1.3) * .03; this.mat.userData.glow.value = dim * .16; this.youngM.userData.glow.value = .08 + dim * .12;
     // numbers only, so nothing is allocated just to find that nothing changed
-    let s = Math.round(sim.queen.x * 50); for (const r of n.rooms) { s = (s * 31 + (this.sees(r) ? 1 : 0) + r.id * 7 + Math.round(r.stock * (r.kind === 'dew' ? 3 : 1)) * 3 + Math.round(r.mould * 40) * 11 + (r.done ? 5 : r.dug > .85 ? 3 : 1) + Math.round((r.hole || 0) * 40) * 13 + Math.round(r.leaf || 0)) % 2147483; if (r.kind === 'larder') for (let i = 0; i < 5; i++) s = (s * 17 + Math.round(r.mix[i])) % 2147483; }
+    let s = Math.round(sim.queen.x * 50) + Math.round(n.area * 2); for (const r of n.rooms) { s = (s * 31 + (this.sees(r) ? 1 : 0) + r.id * 7 + Math.round(r.stock * (r.kind === 'dew' ? 3 : 1)) * 3 + Math.round(r.mould * 40) * 11 + (r.done ? 5 : r.dug > .85 ? 3 : 1) + Math.round((r.hole || 0) * 40) * 13 + Math.round(r.leaf || 0)) % 2147483; if (r.kind === 'larder') for (let i = 0; i < 5; i++) s = (s * 17 + Math.round(r.mix[i])) % 2147483; }
     if (s !== this.sig) { this.sig = s; this.still(sim, n); }
     this.young(sim, n, view.time);
   }
-  dispose() { const ms = new Set(); this.group.traverse((o) => { if (o.isInstancedMesh) { o.geometry.dispose(); ms.add(o.material); o.dispose(); } }); for (const m of ms) m.dispose(); this.group.removeFromParent(); }
+  dispose() { const ms = new Set(); this.group.traverse((o) => { if (o.isInstancedMesh) { o.pool.near.dispose(); o.pool.far.dispose(); ms.add(o.material); o.dispose(); } }); for (const m of ms) m.dispose(); this.group.removeFromParent(); }
 }

@@ -5,7 +5,7 @@ import { ITEMS } from '../sim/constants.js';
 import { groundH, zOf } from './space.js';
 import { FOODS } from './garden_food.js';
 import { clayNoise } from './garden_mat.js';
-import { setDetail } from './garden_geo.js';
+import { setDetail, Builder, ball, mat } from './garden_geo.js';
 const MAX = 24, NB = 20;
 
 const PARS = /* glsl */`
@@ -21,6 +21,9 @@ else if (uN > 0 && aP.w > -1.5) { vec3 n_; vec3 c_ = aP.w < -.5 ? aP.xyz : posit
 if (aM.y > 0.) { vec3 o_ = instanceMatrix[3].xyz; float h_ = max(transformed.y, 0.); transformed.x += aM.y * uWind * h_ * h_ * .02 * sin(uTime * 1.6 + o_.x + position.x * .6); transformed.z += aM.y * uWind * h_ * h_ * .012 * cos(uTime * 1.3 + position.z); }
 vM = aM; vFl = fl_; vLp = transformed;`;
 
+/** A plain rounded lump as big as the food, for its shadow. It shrinks as the food is eaten. */
+function heap(g, fill) { g.computeBoundingBox(); const { min: a, max: b } = g.boundingBox, q = new Builder().add(ball(1, 10, 6), 0, mat((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 0, 0, (b.x - a.x) * .44, (b.y - a.y) * .46, (b.z - a.z) * .44), { piece: [(a.x + b.x) / 2, 0, (a.z + b.z) / 2, -3] }).build(); q.setAttribute('aFill', fill); return q; }
+
 export class Sources {
   constructor(ctx) {
     this.ctx = ctx; this.kinds = {}; this.g = new THREE.Group(); this.g.name = 'sources'; ctx.scene.add(this.g); this.live = new Map(); this.first = true; this.M = new THREE.Matrix4(); this.p = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.s = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0); this.time = { value: 0 }; this.wind = { value: 1 }; this.tick = 0;
@@ -34,11 +37,12 @@ export class Sources {
     m.onBeforeCompile = (s) => { vs(s); s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + BEGIN + '\nobjectNormal = bn_;').replace('#include <begin_vertex>', '');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vM; varying float vFl; varying vec3 vLp; uniform vec3 uFlesh; uniform sampler2D uNoise;').replace('#include <color_fragment>', '#include <color_fragment>\nfloat cr_ = texture2D(uNoise, vLp.xz * .3 + vLp.y * vec2(.21, .17)).b; diffuseColor.rgb = mix(diffuseColor.rgb, uFlesh * (.78 + .44 * cr_), smoothstep(.45, .75, vFl));').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vM.x, .75, vFl);' + (clear ? '\n// light gathers on the far side of a drop, away from the sun\nfloat th_ = vM.w > 0. ? pow(clamp(.5 - .5 * dot(normalize(vNormal), normalize(mat3(viewMatrix) * vec3(-.52, .55, .25))), 0., 1.), 1.4) : 0.; if (vM.w > 0.) diffuseColor.rgb = mix(vec3(.9, .3, .008), vec3(1., .58, .03), th_);' : '')).replace('#include <normal_fragment_maps>', 'vec2 nn_ = texture2D(uNoise, vLp.xz * .17 + vLp.y * vec2(.13, .19)).rg + texture2D(uNoise, vLp.zx * .43 + vLp.y * vec2(.31, .37)).rg * .7 - .85; normal = normalize(normal + mat3(viewMatrix) * vec3(nn_.x, nn_.y * .5, nn_.y) * (.5 * smoothstep(.45, .65, vM.x) + .22 * vFl + (vM.w > 0. && vM.w < .4 ? .35 : 0.)));').replace('#include <emissivemap_fragment>', clear ? 'totalEmissiveRadiance += vec3(1., .6, .06) * vM.w * th_ * .55;' : ''); };
     m.customProgramCacheKey = () => 'food' + clear; d.onBeforeCompile = (s) => { vs(s); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);\n' + BEGIN); }; d.customProgramCacheKey = () => 'foodd';
-    const o = new THREE.InstancedMesh(g, m, MAX), a = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); a.setUsage(THREE.DynamicDrawUsage); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aFill', a); o.castShadow = o.receiveShadow = true; o.customDepthMaterial = d; o.frustumCulled = false; o.count = 0; o.name = 'food-' + type; this.g.add(o); return (this.kinds[type] = { o, a, m, d, n: 0 });
+    const o = new THREE.InstancedMesh(g, m, MAX), a = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1); a.setUsage(THREE.DynamicDrawUsage); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aFill', a); let f3 = null; setDetail(this.ctx.quality === 'high' ? .4 : .3); const f2 = FOODS[type](house).g; if (!f2.attributes.aP) f2.setAttribute('aP', new THREE.BufferAttribute(new Float32Array(f2.attributes.position.count * 4), 4)); f2.setAttribute('aFill', a); this.ctx.stage?.casts?.(o, this.ctx.quality === 'high' ? f2 : (f3 = heap(f2, a))); o.castShadow = o.receiveShadow = true; o.customDepthMaterial = d; o.frustumCulled = false; o.count = 0; o.name = 'food-' + type; this.g.add(o); return (this.kinds[type] = { o, a, m, d, n: 0, near: g, far: f2, f3 });
   }
   update(sim, view, dt) {
     const map = this.ctx.map, live = this.live, first = this.first; this.time.value = view.time % 3600; this.wind.value = map.id === 'greenhouse' || map.id === 'house' ? .3 : 1 + view.storm; this.tick++;
-    for (const k in this.kinds) this.kinds[k].n = 0;
+    this.g.visible = view.ground !== false; const px = view.px * (this.ctx.renderer?.getPixelRatio?.() || 1), far = (this.isFar = px < (this.isFar ? 66 : 60) * { high: 1.3, medium: 1.6, low: 3 }[this.ctx.quality]);
+    for (const k in this.kinds) { const K = this.kinds[k]; K.n = 0; K.o.geometry = far ? K.far : K.near; }
     for (const s of sim.sources) {
       let e = live.get(s.id); if (!e) live.set(s.id, (e = { type: s.type, x: s.x, y: s.y, max: s.max, rot: s.rot || 0, fill: s.amt / s.max, age: first ? 9 : s.picnic ? -.9 : 0, out: 0, tick: 0 })); e.tick = this.tick; e.fill += (Math.max(0, s.amt / s.max) - e.fill) * Math.min(1, dt * 5 + (first ? 1 : 0)); e.age += dt; e.x = s.x; e.y = s.y;
     }
@@ -52,5 +56,5 @@ export class Sources {
     }
     for (const k in this.kinds) { const K = this.kinds[k]; K.o.count = K.n; K.o.visible = K.n > 0; if (K.n) { K.o.instanceMatrix.needsUpdate = true; K.a.needsUpdate = true; } } this.first = false;
   }
-  dispose() { this.ctx.scene.remove(this.g); for (const k in this.kinds) { const { o, m, d } = this.kinds[k]; o.geometry.dispose(); m.dispose(); d.dispose(); o.dispose(); } this.kinds = {}; this.live.clear(); }
+  dispose() { this.ctx.scene.remove(this.g); for (const k in this.kinds) { const { o, m, d, near, far, f3 } = this.kinds[k]; near.dispose(); far.dispose(); f3?.dispose(); m.dispose(); d.dispose(); o.dispose(); } this.kinds = {}; this.live.clear(); }
 }

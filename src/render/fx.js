@@ -44,6 +44,7 @@ export class Fx {
   }
   shake(a) { if (this.ctx.stage.settings.shake !== false) this.ctx.stage.rig.shake = Math.min(1, this.ctx.stage.rig.shake + a); }
   update(sim, view, dt) {
+    const mw = sim.threats.mower, rig = this.ctx.stage.rig; if (mw && view.lawnness > .2 && this.ctx.stage.settings.shake !== false) { const q = .34 * Math.max(0, 1 - Math.abs(mw.x - rig.x) / 34); if (rig.shake < q) rig.shake = q; } // the ground hums under a mower
     let n = 0; const m = this.mesh; dt = Math.min(dt, .05);
     for (const q of this.p) { if (q.t >= q.l) continue; q.t += dt; q.vy -= 5.5 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const k = Math.max(.001, q.s * (1 - (q.t / q.l) ** 3)); this.m.makeScale(k, k, k).setPosition(q.x, q.y, q.z); m.setMatrixAt(n, this.m); m.setColorAt(n, this.c.setHex(q.c)); n++; }
     m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }

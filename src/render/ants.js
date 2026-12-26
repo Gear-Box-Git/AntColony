@@ -9,7 +9,8 @@ const { min, max, sin, cos, abs, sqrt, atan2, PI, exp, sign } = Math, clamp = (v
 const wrap = (d) => { d %= TAU; return d > PI ? d - TAU : d < -PI ? d + TAU : d; };
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const SCALE = [1, 1, 1, 1.14, 1.2], LOOKS = [0, 1, 2, 3, 4, 5, 6, 7, 'grain', 'larva', 'egg', 'pupa'];
-const NEAR = { high: 74, medium: 105, low: 170 };         // pixels per unit above which the detailed ant is used
+const LOD = { high: [165, 74, 42], medium: [215, 105, 82], low: [1e9, 165, 95] };   // screen pixels per unit where the next simpler ant takes over: high, mid, low, tiny
+const HAT_LV = [0, 1, 2, 2], ITEM_LV = [0, 0, 1, 1];
 const MAX = 460, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _s = new THREE.Vector3(), _fr = new THREE.Frustum(), _sp = new THREE.Sphere(), _P = new THREE.Vector3();
 const F = new THREE.Vector3(), U = new THREE.Vector3(), R = new THREE.Vector3();
 const hash = (id, k) => { const v = sin(id * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -19,7 +20,7 @@ function basis(out) { R.crossVectors(F, U).normalize(); U.crossVectors(R, F).nor
 class Rec {
   constructor(id) {
     this.id = id; this.seed = hash(id, 1); this.x0 = this.y0 = this.h0 = this.x1 = this.y1 = this.h1 = 0; this.z0 = this.z1 = 1; this.p = new THREE.Vector3(); this.off = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.pose = newPose();
-    this.stand = 0; this.face = 0; this.amt = 0; this.ph = this.seed * TAU; this.jaw = 0; this.flip = 0; this.raft = 0; this.grow = 0; this.hat = -1; this.hatT = 1; this.look = 0; this.nod = 0; this.lookTo = 0; this.nodTo = 0; this.lookT = 0; this.seen = 0; this.dead = 0; this.first = true; this.item = null; this.itemT = 0; this.job = 0; this.rival = -1; this.px = 0; this.vis = false; this.perk = 0;
+    this.stand = 0; this.face = 0; this.amt = 0; this.ph = this.seed * TAU; this.jaw = 0; this.flip = 0; this.raft = 0; this.grow = 0; this.hat = -1; this.hatT = 1; this.look = 0; this.nod = 0; this.lookTo = 0; this.nodTo = 0; this.lookT = 0; this.lo = 0; this.seen = 0; this.dead = 0; this.first = true; this.item = null; this.itemT = 0; this.job = 0; this.rival = -1; this.px = 0; this.vis = false; this.perk = 0;
   }
 }
 
@@ -28,11 +29,12 @@ export class Ants {
     this.ctx = ctx; this.recs = new Map(); this.frame = 0; this.t0 = -1; this.t1 = -1; this.pt = -1; this.rafts = []; this.group = new THREE.Group(); ctx.scene.add(this.group);
     const mat = (this.mat = antMaterial(RIG.worker)), qmat = (this.qmat = antMaterial(RIG.queen)), wmat = (this.wmat = antMaterial(RIG.worker, { wings: true }));
     const mk = (g, m, cap, name, o) => { const b = new Batch(g, m, cap, { name, ...o }); this.group.add(b.mesh); return b; };
-    this.body = ['high', 'low'].map((d) => mk(buildAntGeometry('worker', d), mat, MAX, 'ants-' + d));
-    this.hats = HAT_KEYS.map((k) => ['high', 'low'].map((d) => mk(hatGeometry(k, d), mat, k === 'crown' ? 24 : MAX, k + d)));
-    this.items = LOOKS.map((l) => ['high', 'low'].map((d) => mk(jawItem(l, d), mat, 200, 'item' + l + d)));
+    const cast = (b, g) => ctx.stage?.casts?.(b.mesh, b.shade(g)), sg = (this.sg = buildAntGeometry('worker', ctx.quality === 'low' ? 'blob' : 'shadow'));   // nobody can tell from a shadow how round an ant is
+    this.body = ['high', 'mid', 'low', 'tiny'].map((d) => mk(buildAntGeometry('worker', d), mat, MAX, 'ants-' + d)); for (const b of this.body) cast(b, sg);
+    this.hats = HAT_KEYS.map((k) => ['high', 'mid', 'low'].map((d) => mk(hatGeometry(k, d), mat, k === 'crown' ? 24 : MAX, k + d))); for (const h of this.hats) { cast(h[0], h[2].src); cast(h[1], h[2].src); }
+    this.items = LOOKS.map((l) => ['high', 'low'].map((d) => mk(jawItem(l, d), mat, 200, 'item' + l + d))); for (const i of this.items) cast(i[0], i[1].src);
     this.wings = mk(wingGeometry(), wmat, 24, 'wings', { shadow: false });
-    this.queenB = mk(buildAntGeometry('queen', 'high'), qmat, 1, 'queen'); const cg = hatGeometry('crown'); cg.translate(0, .1, 0); this.queenC = mk(cg, qmat, 1, 'queencrown');
+    this.queenB = mk(buildAntGeometry('queen', 'high'), qmat, 1, 'queen'); const cg = hatGeometry('crown'); cg.translate(0, .1, 0); this.queenC = mk(cg, qmat, 1, 'queencrown'); this.qg = buildAntGeometry('queen', 'low'); cast(this.queenB, this.qg);
     const rb = new Build().set(KIND.GLOSS, PART.BODY); raft(rb); this.raftB = mk(rb.done(), mat, 80, 'rafts');
     this.all = [...this.body, ...this.hats.flat(), ...this.items.flat(), this.wings, this.queenB, this.queenC, this.raftB];
     this.queen = new Rec(0); this.queen.seed = .31; this.stats = { near: 0, far: 0, tris: 0, calls: 0 };
@@ -50,7 +52,7 @@ export class Ants {
     const now = sim.t + min(sim.acc || 0, STEP) - STEP, k = clamp((now - this.t0) / max(1e-6, this.t1 - this.t0), 0, 1);
     const sd = this.pt < 0 ? 0 : clamp(now - this.pt, 0, .5); this.pt = now;                 // simulation seconds since the last frame
     this.rate = rt > 0 ? clamp(sd / rt, 0, 6) : 1; this.sd = sd; this.rt = rt; this.k = k;
-    const cam = view.camera; cam.updateMatrixWorld(); _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_m); this.pxk = view.px * view.dist; this.lod = NEAR[view.quality] || 74;
+    const cam = view.camera; cam.updateMatrixWorld(); _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_m); this.pxk = view.px * view.dist * clamp(this.ctx.renderer?.getPixelRatio?.() || 1, .8, 1.4); this.lod = LOD[view.quality] || LOD.high; this.under = view.nest === false; const far = this.pxk / view.dist > this.lod[2]; for (const h of this.hats) h[2].mesh.castShadow = far; for (const i of this.items) i[1].mesh.castShadow = far;
     for (const b of this.all) b.begin(); this.stats.near = this.stats.far = 0;
     for (const a of sim.ants) this.one(a, stepped, a.job, -1);
     for (const f of sim.threats.foes) this.one(f, stepped, -1, f.rival);
@@ -87,7 +89,7 @@ export class Ants {
   }
   /** How far back the wall of a tunnel is at (x, y): the same bowl the soil shader draws, read from its distance field. */
   wallZ(x, y) {
-    const S = this.soil, at = (u, v) => { const i = clamp(((u + WX) / CELL) | 0, 1, NW - 2), j = clamp(((v - S.y0) / CELL) | 0, 1, NH - 2); return S.cur[j * NW + i]; };
+    const S = this.soil || (this.soil = this.ctx.stage.m.soil), at = (u, v) => { const i = clamp(((u + WX) / CELL) | 0, 1, NW - 2), j = clamp(((v - S.y0) / CELL) | 0, 1, NH - 2); return S.cur[j * NW + i]; };
     const e = .19, gy = (at(x, y + e) - at(x, y - e)) / (2 * e), a = clamp((gy + .1) / .8, 0, 1), run = .66 + .36 * a * a * (3 - 2 * a), u = clamp((at(x, y) + .2 + .32 * clamp(gy, 0, 1)) / run, 0, 1); return -NEST_D * u * u * (3 - 2 * u);
   }
   broodLook(id) { for (const b of this.sim.brood) if (b.id === id) return b.stage === 0 ? 10 : b.stage === 1 ? 9 : 11; return 9; }
@@ -117,6 +119,7 @@ export class Ants {
   }
 
   draw(r) {
+    if (this.under && r.p.y < -1.6) return;   // looking at the grass: those below are behind it
     const job = max(0, r.job), g = r.dead ? 1 - ease(r.dead / .45) : r.grow < 1 ? ease(r.grow) * (1 + .25 * sin(r.grow * PI)) : 1, sc = SCALE[job] * g * (r.rival >= 0 ? 1.04 : 1), { p, pose } = r, { a, b, c, d } = pose;
     _sp.center.copy(p); _sp.radius = 1.3; if (!_fr.intersectsSphere(_sp)) return;
     const fl = ease(r.flip), q = _q.copy(r.q); U.set(0, 1, 0).applyQuaternion(q); _P.copy(p);
@@ -125,10 +128,10 @@ export class Ants {
     const col = r.rival >= 0 ? RIVAL_COLORS[r.rival] : RED, t = this.view.time;
     a[0] = r.ph; a[1] = r.amt; a[2] = r.seed; a[3] = r.perk; b[0] = r.jaw; b[1] = r.look; b[2] = r.nod; b[3] = r.flip > .5 ? .05 : max(blinkAt(t, r.seed), job === 3 ? .13 : 0, r.dead ? 1 : 0);
     c[0] = col.r; c[1] = col.g; c[2] = col.b; c[3] = job === 3 ? 1.5 : 1; d[0] = r.flip; d[1] = 0; d[2] = 0; d[3] = 0;
-    const px = this.pxk / max(1, p.distanceTo(this.view.camera.position)); r.lo = px < this.lod * (r.lo ? 1.06 : .97) ? 1 : 0; const lo = r.lo; this.stats[lo ? 'far' : 'near']++;
+    const px = this.pxk / max(1, p.distanceTo(this.view.camera.position)), T = this.lod; let lo = r.lo; while (lo > 0 && px > T[lo - 1] * 1.05) lo--; while (lo < 3 && px < T[lo] * .96) lo++; r.lo = lo; this.stats[lo > 1 ? 'far' : 'near']++;
     this.body[lo].add(pose);
-    if (r.itemT > .01 && r.item !== null) { const s = ease(r.itemT); d[1] = 1 - s; this.items[r.item][lo].add(pose); }
-    if (r.hat >= 0 && r.hatT < 1) { d[1] = r.hatT; this.hats[r.hat][lo].add(pose); }
+    if (r.itemT > .01 && r.item !== null) { const s = ease(r.itemT); d[1] = 1 - s; this.items[r.item][ITEM_LV[lo]].add(pose); }
+    if (r.hat >= 0 && r.hatT < 1) { d[1] = r.hatT; this.hats[r.hat][HAT_LV[lo]].add(pose); }
     if (job === 4) { d[1] = 0; this.wings.add(pose); }
     if (r.raft > .02) { const s = ease(r.raft) * sc; _P.set(p.x, p.y - .03, p.z); _q.setFromAxisAngle(U.set(0, 1, 0), r.seed * .8 - .4 + (r.side < 0 ? PI : 0)); _m.compose(_P, _q, _s.set(s, s, s)); for (let i = 0; i < 16; i++) pose.e[i] = _m.elements[i]; this.raftB.add(pose); }
   }
@@ -144,7 +147,7 @@ export class Ants {
   /** Smoothed world position of an ant, for tags that follow her. Returns null if she is not known. */
   posOf(id, out = new THREE.Vector3()) { const r = this.recs.get(id); return r ? out.copy(r.p) : null; }
 
-  dispose() { this.group.removeFromParent(); for (const b of this.all) b.dispose(); for (const m of [this.mat, this.qmat, this.wmat]) { m.userData.depth.dispose(); m.dispose(); } this.recs.clear(); }
+  dispose() { this.group.removeFromParent(); for (const b of this.all) b.dispose(); this.sg.dispose(); this.qg.dispose(); for (const m of [this.mat, this.qmat, this.wmat]) { m.userData.depth.dispose(); m.dispose(); } this.recs.clear(); }
 }
 
 /** A long curled blade of grass to float on. */

@@ -8,7 +8,7 @@ const T = Math.PI * 2, C = (h) => new THREE.Color(h), I = new THREE.Matrix4(), m
 const align = (n, m) => mul(m, new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)));
 const at = (x, y, z, n, s, sy = s, sz = s) => mul(align(n, new THREE.Matrix4().makeTranslation(x, y, z)), mat(0, 0, 0, 0, 0, 0, s, sy, sz));
 const V = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
-const crumb = () => lump(ico(1, 3), (x, y, z) => noise3(x * 3.1, y * 3.3, z * 3) * .22 + noise3(x * 9, y * 9, z * 8) * .06);
+const crumb = () => lump(ico(1, detail() < .35 ? 1 : detail() < .6 ? 2 : 3), (x, y, z) => noise3(x * 3.1, y * 3.3, z * 3) * .22 + noise3(x * 9, y * 9, z * 8) * .06);
 const calyx = (B, m, r, n, o = {}) => { const g = leaf(r, leafShape(r * .24), { bend: -.55, cup: .15, curl: .12, nz: 7, nx: 4, thick: .04 }); for (let i = 0; i < n; i++) B.add(g, mix2(0x1f7f3c, 0x4fbf4f, (x, y, z) => z / r), mul(m, mat(0, 0, 0, .05, i / n * T, 0)), { gloss: .4, ...o }); };
 
 /** Fine rounded slab or wedge for bites: outline(a) gives the radius at an angle. */
@@ -26,7 +26,7 @@ export const FOODS = {
     L.forEach(([x, y, z, s], i) => B.add(g, P, mat(x, y, z, R() * 6, R() * 6, 0, s), { gloss: .62, piece: [x, .02, z, 1 - (i + 1) / 25] })); return { g: B.build() };
   },
   raspberry() {
-    const B = new Builder(), d = ball(1, 9, 7), one = (cx, cz, s, k0, k1, ry) => { const M = mat(cx, .62 * s, cz, 0, ry, .5, s); let n = 0; const N = 46; B.add(ball(.42, 12, 9), 0x8a1030, M, { piece: [cx, 0, cz, k0] }); for (let i = 0; i < N; i++) { const t = (i + .5) / N, y = 1 - 2 * t, r = Math.sqrt(1 - y * y), a = i * 2.39996, w = .5 * (1 - .28 * smooth(.1, 1, y)) * (y < -.8 ? .9 : 1), v = V(Math.cos(a) * r, y * .8, Math.sin(a) * r), p = new THREE.Vector3(Math.cos(a) * r * w, y * .62, Math.sin(a) * r * w), q = p.clone().applyMatrix4(M); B.add(d, mix2(0xc40f3e, 0xff4a68, (x, yy) => .45 + yy * .6), mul(M, mat(p.x, p.y, p.z, 0, 0, 0, .165)), { gloss: .14, piece: [q.x * .9, q.y * .6, q.z * .9, k0 + (k1 - k0) * (1 - (i * 7 % N) / N)] }); n++; } calyx(B, mul(M, mat(0, -.6, 0, Math.PI, 0, 0)), .5, 6, { piece: [cx, 0, cz, k0] }); };
+    const B = new Builder(), d = ball(1, 9, 7), one = (cx, cz, s, k0, k1, ry) => { const M = mat(cx, .62 * s, cz, 0, ry, .5, s); let n = 0; const far = detail() < .45, N = far ? 24 : 46; B.add(ball(.42, 12, 9), 0x8a1030, M, { piece: [cx, 0, cz, k0] }); for (let i = 0; i < N; i++) { const t = (i + .5) / N, y = 1 - 2 * t, r = Math.sqrt(1 - y * y), a = i * 2.39996, w = .5 * (1 - .28 * smooth(.1, 1, y)) * (y < -.8 ? .9 : 1), v = V(Math.cos(a) * r, y * .8, Math.sin(a) * r), p = new THREE.Vector3(Math.cos(a) * r * w, y * .62, Math.sin(a) * r * w), q = p.clone().applyMatrix4(M); B.add(d, mix2(0xc40f3e, 0xff4a68, (x, yy) => .45 + yy * .6), mul(M, mat(p.x, p.y, p.z, 0, 0, 0, .165)), { gloss: .14, piece: [q.x * .9, q.y * .6, q.z * .9, k0 + (k1 - k0) * (1 - (i * 7 % N) / N)] }); n++; } calyx(B, mul(M, mat(0, -.6, 0, Math.PI, 0, 0)), .5, 6, { piece: [cx, 0, cz, k0] }); };
     one(-.32, .12, 1.0, .02, .68, .4); one(.55, -.28, .78, .5, .98, 2.2); return { g: B.build() };
   },
   blueberry() {

@@ -28,15 +28,16 @@ test('spider: she eats her fill at an open door, a plugged door outlasts her, tw
   assert.equal(g.beaten, 1); assert.ok(g.atNight, 'driven off before sunrise'); assert.ok(g.eaten <= 4, `guards lost ${g.eaten}`);
 });
 
-const raid = (jobs, answer, secs = 75) => {
-  const s = colony('lawn', { jobs, food: 120 }); s.threats.openRaid({ k: 'raid', a: RAID, b: 0, t: s.t + 12 }); const g = s.threats.gaps[0]; until(s, () => g.open, 30);
+const raid = (jobs, answer, secs = 75, seed = 1) => {
+  const s = colony('lawn', { jobs, food: 120, seed }); s.threats.openRaid({ k: 'raid', a: RAID, b: 0, t: s.t + 12 }); const g = s.threats.gaps[0]; until(s, () => g.open, 30);
   if (answer) answer(s, g); const log = run(s, secs, (q) => answer && answer.each && answer.each(q, g)); return { s, g, stolen: s.stats.stolen, killed: types(log, 'foedown'), lost: types(log, 'death'), log };
 };
 const hold = (s, g) => paint(s, GUARD, 1, [g.x - g.side * 3, g.y], [g.x - g.side * .8, g.y]);
 test('rival raid: guards at the gap stop thieves, dig scent seals it for good', () => {
   const none = raid(guards(0)), seal = raid(guards(20), (s, g) => { hold(s, g); s.digAt(1, g.x, g.y); }), only = raid(guards(0), (s, g) => s.digAt(1, g.x, g.y));
   assert.ok(none.stolen >= RAID, `stolen ${none.stolen}`); assert.ok(!none.g.shut);
-  assert.ok(seal.g.shut); assert.ok(seal.stolen <= RAID * .4, `stolen from guards ${seal.stolen}`); assert.ok(seal.killed >= 3); assert.ok(seal.lost < 10, `lost ${seal.lost}`);
+  assert.ok(seal.g.shut); assert.ok(seal.stolen <= RAID * .4, `stolen from guards ${seal.stolen}`); assert.ok(seal.killed >= 3);
+  let lost = seal.lost; for (const seed of [2, 3, 4]) lost += raid(guards(20), (s, g) => { hold(s, g); s.digAt(1, g.x, g.y); }, 75, seed).lost; assert.ok(lost / 4 < 6, `lost ${lost} in four raids`); // one fight can go badly, so judge a few
   assert.ok(only.g.shut && only.stolen < none.stolen, `sealing alone ${only.stolen}`); assert.equal(seal.s.threats.foes.length, 0, 'nobody left inside');
 });
 test('rival raid: a guard trail through the quiet gap brings loot home', () => {

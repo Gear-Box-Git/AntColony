@@ -102,5 +102,11 @@ export class Builder {
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(I), 1) : new THREE.BufferAttribute(new Uint16Array(I), 1)); g.computeBoundingSphere(); this.parts.length = 0; return g;
   }
 }
+/** Shares parts out over several builders by where they stand, so whole strips of the garden can be skipped when out of view. */
+export class Split {
+  constructor(list, pick) { this.list = list; this.pick = pick; this.b = list[0]; }
+  at(m) { this.b = this.list[this.pick(m.elements[12])]; this.b.at(m); return this; }
+  add(...a) { this.b.add(...a); return this; }
+}
 /** Two-colour painter by a 0..1 function. */
 export function mix2(a, b, f) { const A = new Color(a), B = new Color(b), o = new Color(); return (x, y, z, i, ny) => o.copy(A).lerp(B, Math.max(0, Math.min(1, f(x, y, z, i, ny)))); }

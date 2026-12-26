@@ -103,8 +103,10 @@ export class Threats {
     }
     // the spider
     if (b.st === 'sit' && (!s.night || b.hunger <= 0)) { b.st = 'leave'; s.emit('spiderleave', { fed: b.hunger <= 0 }); if (s.plug.want && s.wx.t !== 'storm') s.plug.want = false; if (b.hunger > 0) s.stats.beaten++; return; }
+    if (b.st === 'sit' && b.cd > 0 && b.bite <= 0) { let d = Math.atan2(s.map.doorG - b.y, -b.x) - b.h; d = Math.atan2(Math.sin(d), Math.cos(d)); b.h += Math.max(-dt * 2.4, Math.min(dt * 2.4, d)); } // back to watching the door
     if (b.st === 'sit' && b.cd <= 0) {
-      let best = null, bd = 5; for (const a of s.ants) if (a.zone === 0) { const d = Math.hypot(a.x - b.x, a.y - b.y) - (a.job === SOLDIER ? 0 : 1); if (d < bd) { bd = d; best = a; } }
+      // she watches the door, and snaps at what is in front of her before she turns round for anybody behind
+      const face = Math.atan2(s.map.doorG - b.y, -b.x); let best = null, bd = 6.5; for (const a of s.ants) if (a.zone === 0) { const dx = a.x - b.x, dy = a.y - b.y, r = Math.hypot(dx, dy); if (r > 5.5) continue; const d = r - (a.job === SOLDIER ? 0 : 1) + (1 - (dx * Math.cos(face) + dy * Math.sin(face)) / (r || 1)) * 1.6; if (d < bd) { bd = d; best = a; } }
       if (best) {
         b.h = Math.atan2(best.y - b.y, best.x - b.x); b.bite = .5; b.cd = b.n >= need ? 3.4 : 1.7;
         if (best.job === SOLDIER && s.rng.chance(.6)) { best.flip = 1.2; s.hurt(best, 1.5, 'spider'); s.emit('flip', { x: best.x, y: best.y }); }
@@ -193,11 +195,11 @@ export class Threats {
     for (const a of s.ants) if (a.zone === 0 && !a.mown && Math.abs(a.x - m.x) < 2 && Math.abs(a.y - g) < m.w / 2 && Math.hypot(a.x, a.y - dg) > 3 && !(!vac && s.onCloth(a.x, a.y))) { a.mown = 1; if (s.rng.chance(vac ? .7 : .5)) { s.kill(a, vac ? 'vac' : 'mower'); m.hit++; } else { a.flip = 2.5; a.carry = null; } }
     if (vac) for (const q of s.sources) if (!q.keep && !q.sucked && Math.abs(q.x - m.x) < 2 && Math.abs(q.y - g) < m.w / 2 && (q.type === 'crumbs' || q.type === 'seeds')) { q.sucked = 1; q.amt = Math.floor(q.amt * .4); if (q.amt < 1) q.amt = 1; }
     for (const f of this.foes) if (f.zone === 0 && Math.abs(f.x - m.x) < 2 && Math.abs(f.y - g) < m.w / 2) this.hit(f, 99);
-    if (m.x * m.dir > 50) { m.pass++; m.dir = -m.dir; if (m.pass >= m.lanes.length) { this.mower = null; for (const a of s.ants) a.mown = 0; for (const q of s.sources) q.sucked = 0; if (!m.hit) s.stats.beaten++; s.emit('mowed', { hit: m.hit, k: m.k }); s.trails.route(); } }
+    if (m.x * m.dir > 50) { m.pass++; m.dir = -m.dir; if (m.pass >= m.lanes.length) { this.mower = null; if (s.recall) s.trails.wipe(0, s.map.doorG, 3); for (const a of s.ants) a.mown = 0; for (const q of s.sources) q.sucked = 0; if (!m.hit) s.stats.beaten++; s.emit('mowed', { hit: m.hit, k: m.k }); s.trails.route(); } }
   }
   startPeck(k) {
     const s = this.sim, c = s.nest.rooms.filter((r) => r.done && r.kind !== 'queen').sort((a, b) => Math.abs(b.cx) + b.rx - Math.abs(a.cx) - a.rx).slice(0, 3); if (!c.length) return;
-    const r = s.rng.pick(c), sd = Math.sign(r.cx) || 1;
+    const busy = c.filter((r) => s.brood.some((b) => b.room === r.id) || s.ants.filter((a) => a.zone === 1 && inRoom(r, a.x, a.y)).length > 2), r = s.rng.pick(busy.length ? busy : c), sd = Math.sign(r.cx) || 1; // she hears where it is busy
     this.peck = { room: r.id, side: sd, x: sd * ((s.map.halfWidth ? s.map.halfWidth(r.cy) : 30) + .2), y: r.cy, t: 11, n: 1 + k, hits: 0, beat: 0, st: 'knock' }; s.emit('peck', { x: r.cx, y: r.cy, id: r.id });
   }
   stepPeck(dt) {

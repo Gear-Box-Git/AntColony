@@ -145,7 +145,7 @@ const HAT = {
   nurse: (b, h) => {
     b.at(M4(HEAD[0] - .035, HEAD[1] + .215, 0, 1.12, .16)); const n = h ? 9 : 6;
     for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), W = h ? 4 : 2, L = h ? 4 : 2; b.set(0, PART.HAT, 0xfffaf0);
+      const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), W = h === 1 ? 4 : 2, L = h === 1 ? 4 : h ? 3 : 2; b.set(0, PART.HAT, 0xfffaf0);
       for (const sd of [1, -1]) { const o = b.P.length / 3; for (let j = 0; j <= L; j++) for (let k = 0; k <= W; k++) { const t = j / L, u = k / W * 2 - 1, r = .03 + t * .2, w = (h ? .082 : .115) * Math.pow(Math.sin(Math.PI * (.12 + t * .8)), .6), y = .03 - t * t * .06 + (i % 2) * .008 - u * u * .012 + (sd < 0 ? -.01 : 0); b.vert(c * r - s * u * w, y, s * r + c * u * w, c * t * .7 * sd, sd, s * t * .7 * sd, t > .85 ? lin(0xffe9e4) : b.rgb); } for (let j = 0; j < L; j++) for (let k = 0; k < W; k++) { const p = o + j * (W + 1) + k, q = p + W + 1; if (sd > 0) b.I.push(p, p + 1, q, p + 1, q + 1, q); else b.I.push(p, q, p + 1, p + 1, q, q + 1); } }
     }
     b.set(8, PART.HAT, 0xffc21a).ball([0, .05, 0], [.074, .06, .074], h ? 12 : 6, h ? 7 : 3);
@@ -160,8 +160,8 @@ const HAT = {
   // knobbly acorn cap with its stalk
   guard: (b, h) => {
     b.at(M4(HEAD[0] - .035, HEAD[1] + .075, 0, 1, .14)); b.set(KIND.ACORN, PART.HAT);
-    const n = h ? 11 : 5, prof = [[.2, .0], [.255, -.012]]; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; prof.push([Math.max(.0001, Math.cos(a) * .265), .025 + Math.sin(a) * .225]); }
-    b.lathe(prof, h ? 26 : 8, { col: (g, t) => [g, t, 0], bump: h ? (i, j) => (j > 1 && j < n ? Math.sin(i * 7.7 + j * 3.1) * .005 : 0) : null });
+    const n = h === 1 ? 11 : h ? 7 : 5, prof = [[.2, .0], [.255, -.012]]; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI / 2; prof.push([Math.max(.0001, Math.cos(a) * .265), .025 + Math.sin(a) * .225]); }
+    b.lathe(prof, h === 1 ? 26 : h ? 16 : 8, { col: (g, t) => [g, t, 0], bump: h ? (i, j) => (j > 1 && j < n ? Math.sin(i * 7.7 + j * 3.1) * .005 : 0) : null });
     b.set(0, PART.HAT, 0x9c6228).tube([[0, .22, 0], [.004, .285, 0], [-.012, .345, .004]], h ? 4 : 1, h ? 7 : 3, (t) => .032 - t * .008);
   },
   // the queen's crown: a ring of yellow stamens with ball tips
@@ -172,7 +172,7 @@ const HAT = {
   },
 };
 export const HAT_KEYS = ['nurse', 'digger', 'forager', 'guard', 'crown'];
-export function hatGeometry(name, detail = 'high') { const b = new Build(); HAT[name](b, detail === 'high'); return b.done(); }
+export function hatGeometry(name, detail = 'high') { const b = new Build(); HAT[name](b, detail === 'high' ? 1 : detail === 'mid' ? .5 : 0); return b.done(); }
 
 /** Folded or beating wings, two pairs. They hinge at rig.wing. */
 export function wingGeometry() {
@@ -193,11 +193,12 @@ export const RIG = {
 };
 export function buildAntGeometry(kind = 'worker', detail = 'high') {
   const b = new Build(), h = detail === 'high', q = kind === 'queen', dy = q ? .1 : 0, H = [HEAD[0], HEAD[1] + dy, 0], K = KIND, P = PART;
+  if (detail === 'mid' || detail === 'tiny' || detail === 'shadow' || detail === 'blob') return leanAnt(b, detail, H);
   // head and eyes
-  b.set(K.BODY, P.HEAD).ball(H, [HEAD_R, HEAD_R * .97, HEAD_R], h ? 22 : 10, h ? 15 : 7);
+  b.set(K.BODY, P.HEAD).ball(H, [HEAD_R, HEAD_R * .97, HEAD_R], h ? 22 : 9, h ? 15 : 6);
   for (const s of [1, -1]) {
     const e = [H[0] + .142, H[1] + .062, s * .13], g = gazer(.9, -.04, s * .46);
-    b.set(K.EYE, P.HEAD).ball(e, [.106, .118, .106], h ? 14 : 7, h ? 10 : 6, { col: g });
+    b.set(K.EYE, P.HEAD).ball(e, [.106, .118, .106], h ? 14 : 7, h ? 10 : 5, { col: g });
   }
   // antennae: up out of the brow, then elbowed forwards to a ball tip
   for (const s of [1, -1]) {
@@ -213,7 +214,7 @@ export function buildAntGeometry(kind = 'worker', detail = 'high') {
   // chest and waist
   b.set(K.BODY, P.BODY);
   if (h) b.ball([.115, .385 + dy, 0], [.12, .1, .098], 12, 8).ball([-.02, .365 + dy, 0], [.115, .09, .088], 12, 8).ball([-.155, .35 + dy, 0], [.07, .062, .06], 9, 6);
-  else b.ball([.05, .375 + dy, 0], [.2, .092, .09], 7, 5);
+  else b.ball([.05, .375 + dy, 0], [.2, .092, .09], 6, 4);
   // gaster, stripes are painted in the shader from the unit-ball x
   b.set(K.GASTER, P.GASTER);
   if (q) b.ball([-.68, .575, 0], [.56, .4, .41], h ? 30 : 14, h ? 22 : 10, { rot: -.2, col: (x, y, z) => [x, y, z] });
@@ -224,6 +225,26 @@ export function buildAntGeometry(kind = 'worker', detail = 'high') {
     b.set(K.LIMB, P.LEG + i); const z = q ? 1.12 : 1, X = q ? 1.12 : 1;
     const pts = [[hx, .36 + dy, s * .06], [hx + (kx - hx) * .55, ky - .035, s * kz * .62 * z], [kx * X, ky, s * kz * z], [kx * X + (fx - kx) * .3, ky - .13, s * (kz + (fz - kz) * .33) * z], [kx * X + (fx * X - kx * X) * .7, .16, s * (kz + (fz - kz) * .72) * z], [fx * X, .017, s * fz * z]];
     b.tube(h ? pts : [pts[0], pts[2], pts[5]], h ? 11 : 4, h ? 6 : 3, (t) => (q ? .026 : .031) * (1 - t * .38), (t) => t * t * (3 - 2 * t) * .35 + t * .65);
+  }
+  return b.done();
+}
+
+/** The same worker with fewer triangles: 'mid' for a normal close view, 'tiny' for the whole nest at once, 'shadow' for what the sun sees, 'blob' the same without legs. */
+function leanAnt(b, detail, H) {
+  const m = detail === 'mid', sh = detail === 'shadow' || detail === 'blob', K = KIND, P = PART;
+  b.set(K.BODY, P.HEAD).ball(H, [HEAD_R, HEAD_R * .97, HEAD_R], m ? 14 : 6, m ? 10 : 4);
+  if (!sh) for (const s of [1, -1]) b.set(K.EYE, P.HEAD).ball([H[0] + .142, H[1] + .062, s * .13], [.106, .118, .106], m ? 10 : 6, m ? 8 : 3, { col: gazer(.9, -.04, s * .46) });
+  if (!sh) for (const s of [1, -1]) {
+    b.set(K.LIMB, s > 0 ? P.ANTL : P.ANTR); const x = H[0] + .13, y = H[1] + .18, z = s * .085, tip = [x + .3, y + .2, z + s * .13];
+    b.tube([[x, y - .02, z], [x + .02, y + .09, z + s * .025], [x + .045, y + .16, z + s * .05], [x + .12, y + .195, z + s * .085], tip], m ? 6 : 2, m ? 5 : 3, (t) => (m ? .0215 - t * .005 : .024 + t * .008), (t) => t); if (m) { b.w = 1; b.ball(tip, .035, 6, 4); b.w = 0; }
+  }
+  if (m) for (const s of [1, -1]) { b.set(K.JAW, s > 0 ? P.JAWL : P.JAWR); const x = H[0] + .19, y = H[1] - .08; b.tube([[x - .03, y, s * .085], [x + .055, y - .012, s * .125], [x + .13, y - .012, s * .118], [x + .18, y + .008, s * .055]], 4, 5, (t) => .042 * (1 - t * .45) + .006 * Math.sin(t * 6)); }
+  b.set(K.BODY, P.BODY); if (m) b.ball([.115, .385, 0], [.12, .1, .098], 9, 6).ball([-.02, .365, 0], [.115, .09, .088], 9, 6).ball([-.155, .35, 0], [.07, .062, .06], 7, 4); else b.ball([.02, .37, 0], [.23, .092, .09], 5, 3);
+  b.set(K.GASTER, P.GASTER).ball([-.45, .385, 0], [.305, .228, .232], m ? 15 : 7, m ? 10 : 5, { rot: -.09, col: (x, y, z) => [x, y, z] });
+  if (detail !== 'blob') for (let i = 0; i < 6; i++) {
+    const s = i % 2 ? -1 : 1, r = i >> 1, hx = [.13, .035, -.06][r], kx = [.27, .045, -.21][r], fx = [.44, .05, -.42][r], kz = [.25, .3, .27][r], fz = [.42, .5, .45][r], ky = .5; b.set(K.LIMB, P.LEG + i);
+    const pts = [[hx, .36, s * .06], [hx + (kx - hx) * .55, ky - .035, s * kz * .62], [kx, ky, s * kz], [kx + (fx - kx) * .3, ky - .13, s * (kz + (fz - kz) * .33)], [kx + (fx - kx) * .7, .16, s * (kz + (fz - kz) * .72)], [fx, .017, s * fz]];
+    b.tube(m ? pts : [pts[0], pts[2], pts[5]], m ? 7 : 2, m ? 5 : 3, (t) => (m ? .031 : .035) * (1 - t * .38), (t) => t * t * (3 - 2 * t) * .35 + t * .65);
   }
   return b.done();
 }
@@ -343,6 +364,10 @@ export class Batch {
     this.mesh = new THREE.InstancedMesh(g, material, cap); this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.castShadow = shadow; this.mesh.receiveShadow = shadow; this.mesh.customDepthMaterial = material.userData.depth; this.mesh.name = name; this.mesh.count = 0; this.mesh.visible = false;
     this.M = this.mesh.instanceMatrix.array; this.n = 0;
   }
+  /** A simpler shape for the shadow pass, driven by the same per ant numbers. Hand it to Stage.casts(). */
+  shade(geometry) {
+    const g = (this.sg = new THREE.BufferGeometry()); g.setIndex(geometry.index); for (const k in geometry.attributes) g.setAttribute(k, geometry.attributes[k]); ['iA', 'iB', 'iC', 'iD'].forEach((k, i) => g.setAttribute(k, this.at[i])); g.boundingSphere = this.mesh.geometry.boundingSphere; return g;
+  }
   begin() { this.n = 0; }
   /** p is a pose: {e: 16 matrix numbers, a, b, c, d: 4 numbers each}. */
   add(p) {
@@ -354,7 +379,7 @@ export class Batch {
     const n = this.n, m = this.mesh; m.count = n; m.visible = n > 0; if (!n) return;
     const up = (a, s) => { a.clearUpdateRanges(); a.addUpdateRange(0, n * s); a.needsUpdate = true; }; up(m.instanceMatrix, 16); for (const a of this.at) up(a, 4);
   }
-  dispose() { this.mesh.geometry.dispose(); this.src.dispose(); this.mesh.dispose(); }
+  dispose() { this.mesh.geometry.dispose(); this.src.dispose(); this.sg?.dispose(); this.mesh.dispose(); }
 }
 export const newPose = () => ({ e: new THREE.Matrix4().elements.slice(), a: [0, 0, 0, 0], b: [0, 0, 0, 0], c: [RED.r, RED.g, RED.b, 1], d: [0, 0, 0, 0] });
 

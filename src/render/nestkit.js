@@ -68,8 +68,11 @@ export function tint(geo, c) {
   geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
 }
 export function merge(list) { const g = mergeGeometries(list.map((q) => { const n = q.index ? q.toNonIndexed() : q; n.deleteAttribute('uv'); if (n !== q) q.dispose(); return n; })); return mergeVertices(g, 1e-4); }
+/** Everything modelled while this is below 1 gets fewer triangles: used for the far away and shadow twins. */
+let DET = 1; export const setDet = (k) => { DET = k; }; export const few = (n, lo) => (DET === 1 ? n : Math.max(Math.min(n, lo), Math.round(n * DET)));
 /** A ball pushed in and out by smooth noise: pebbles, clods, crumbs. */
 export function lump(r, detail, amt, seed, freq = 1.7) {
+  if (DET < .7) detail = Math.max(0, detail - 1);
   let g = new THREE.IcosahedronGeometry(1, detail); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-3); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), f = freq;
@@ -77,7 +80,7 @@ export function lump(r, detail, amt, seed, freq = 1.7) {
   }
   g.computeVertexNormals(); return g;
 }
-export const ball = (r, x = 0, y = 0, z = 0, w = 12, h = 9, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, w, h).scale(sx, sy, sz).translate(x, y, z);
+export const ball = (r, x = 0, y = 0, z = 0, w = 12, h = 9, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, few(w, 5), few(h, 3)).scale(sx, sy, sz).translate(x, y, z);
 /** Tapering tube through points [x,y,z,r]. */
 export function tube(pts, sides = 7, cap = true) {
   const pos = [], idx = [], a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3(), k = new THREE.Vector3(0, 0, 1);

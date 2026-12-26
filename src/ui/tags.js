@@ -53,12 +53,13 @@ export class Tags {
       if (o.amt < 1) continue; const p = game.stage.project(0, o.x, o.y, 0); if (!p.ok) continue;
       const over = pt.on && Math.hypot(p.x - pt.x, p.y - pt.y) < Math.max(34 * this.ui.k, (o.r + .8) * v.px), used = opt.some((q) => q.src === o.id && q.m > FAINT); if (!over && !used && !brush) continue;
       if (!over && wide && !brush) continue;
-      const it = ITEMS[o.type], amt = Math.floor(o.amt); this.want('f' + o.id, { pri: over ? 58 : used ? 34 : 26, zone: 0, x: o.x + o.r * .5, y: Math.max(.3, o.y - (up ? -1 : 1) * o.r * .8), dx: .28, dy: .55, icon: STORE[o.store], text: `${it.name}, ${amt} ${amt === 1 ? it.unit.replace(/ies$/, 'y').replace(/s$/, '') : it.unit}` });
+      const it = ITEMS[o.type], amt = Math.floor(o.amt); this.want('f' + o.id, { pri: over ? 58 : used ? 34 : 26, zone: 0, x: o.x, y: o.y, lift: o.r * 1.5, dy: -.9, icon: STORE[o.store], text: `${it.name.toLowerCase() === it.unit ? '' : it.name + ', '}${amt} ${amt === 1 ? it.unit.replace(/s$/, '') : it.unit}` });
     }
     // where trails end
     for (const p of s.tips) {
-      if (!p.msg && !p.n) continue; if (p.zone === 1 ? !low : v.lawnness < .25) continue;
-      this.want('t' + p.id, { pri: p.msg ? 50 : 24, zone: p.zone, x: p.x, y: p.y, lift: .3, dx: p.msg ? 0 : -.7, dy: p.msg ? -.9 : -.6, small: 1, icon: p.t === 1 ? 'shield' : 'arrow', chip: p.t === 1 ? COL.guard : COL.gather, text: p.msg || `${p.n} ${p.t === 1 ? (p.n === 1 ? 'guard' : 'guards') : p.n === 1 ? 'ant' : 'ants'}` });
+      if ((!p.msg && !p.n) || (p.msg && (s.recall || s.plug.want) && /called in|is plugged/.test(p.msg))) continue; // the tag on the door says so already
+      if (p.zone === 1 ? !low : v.lawnness < .25) continue;
+      this.want('t' + p.id, { pri: p.msg ? 50 : 24, zone: p.zone, x: p.x, y: p.y, lift: .3, dx: p.msg ? 0 : -.7, dy: p.msg ? -.9 : .9, small: 1, icon: p.t === 1 ? 'shield' : 'arrow', chip: p.t === 1 ? COL.guard : COL.gather, text: p.msg || `${p.n} ${p.t === 1 ? (p.n === 1 ? 'guard' : 'guards') : p.n === 1 ? 'ant' : 'ants'}` });
     }
     // dangers
     for (const b of T.big) {
@@ -76,7 +77,7 @@ export class Tags {
     const k = s.plug, spider = T.big.some((b) => b.k === 'spider' && b.st !== 'leave'), wet = !up && (s.wx.t === 'storm' || T.soon.some((w) => w.k === 'storm')), tap = () => { game.togglePlug(); this.t = 0; this.ui.sound('tap'); };
     const D = { pri: 78, zone: 1, x: 1.5, y: up ? 1.5 : 1.2, dx: .5, dy: -.7, tap };
     if (k.want || k.p > .02 || spider || wet) this.want('door', k.want ? (k.p >= 1 ? { ...D, icon: 'check', text: 'Door plugged. Tap to open' } : { ...D, icon: 'dig', text: 'Plugging the door', bar: k.p }) : k.p > .02 ? { ...D, icon: 'dig', text: 'Opening the door', bar: k.p } : { ...D, icon: 'warn', text: 'Plug the door' });
-    else if (s.recall) this.want('door', { ...D, tap: null, icon: 'cross', text: 'Everyone is called in' });
+    else if (s.recall) this.want('door', { ...D, tap: () => { s.trails.wipe(0, s.map.doorG, 3); this.t = 0; this.ui.sound('tap'); }, icon: 'cross', text: 'Everyone is called in. Tap to let them out' });
     // water
     if (water > -1e8 && low) { let q = null; for (const r of n.rooms) if (r.done && n.floorY(r) < water && (!q || r.cy < q.cy)) q = r; const x = q ? Math.min(26, q.cx + q.rx + 4.5) : 5; const up2 = water > (this.lastW ?? water) + 1e-4, dn = water < (this.lastW ?? water) - 1e-4; if (up2) this.wt = 'Water, rising'; else if (dn) this.wt = 'Water, going down'; this.want('water', { pri: 66, zone: 1, x, y: water, dy: -.75, left: 1, icon: 'rain', text: this.wt || 'Water' }); }
     this.lastW = water;

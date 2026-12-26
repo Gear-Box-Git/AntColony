@@ -223,7 +223,7 @@ export class Nest {
       if (!this.map.inside(cx + Math.cos(a) * rx * 1.02, cy + Math.sin(a) * ry)) return 'Too close to the edge';
     }
     const top = this.map.up ? cy - ry * FLOOR : -(cy + ry);
-    if (top < 1.6) return this.map.up ? 'Too close to the ground' : 'Too close to the grass';
+    if (top < 1.6) return this.map.up ? 'Too close to the ground' : 'Too close to the surface';
     for (const r of this.rooms) {
       const dx = (cx - r.cx) / (rx + r.rx + .5), dy = (cy - r.cy) / ((ry + r.ry) * .86 + .5);
       if (dx * dx + dy * dy < 1) return 'Too close to the ' + ROOM[r.kind].name.toLowerCase();

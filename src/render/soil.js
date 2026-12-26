@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { NW, NH, CELL, CW, CH, CCELL, WX } from '../sim/constants.js';
 import { inRoom, resample, FLOOR, INF } from '../sim/nest.js';
-import { NEST_D, groundH } from './space.js';
+import { NEST_D, SHAFT, moundH } from './space.js';
 import { lin, hash, clamp, sm, getNoise, freeNoise, Pool, tint, merge, lump, ball, tube, toy } from './nestkit.js';
 
 const FAR = 2.1, R = 17;                    // distances are kept up to FAR units (R cells)
@@ -33,11 +33,11 @@ float depthAt(float t, vec2 g){ float u=clamp(t/runOf(g),0.,1.); u=1.-(1.-u)*(1.
 `;
 const LAWN_H = /* glsl */`
 float ss(float a,float b,float v){ float t=clamp((v-a)/(b-a),0.,1.); return t*t*(3.-2.*t); }
-float landH(float x,float g){
+float landH(float x,float g){               // the same as moundH in space.js
   float h=sin(x*.3)*.05, k=min(1.,uSpoil/260.), d=length(vec2(x,g-DOORG)), Rr=2.9+k*.9, H=.75+k*.75;
   h += (sin(x*.21+1.3)*cos(g*.24)*.22+sin(x*.53+g*.37)*.08)*ss(1.,6.,g);
   float m=exp(-(d*d)/(Rr*Rr*.42))*H*1.25;
-  return h*ss(2.,5.,d)+m-(1.-ss(.15,1.05,d))*(H*1.25+1.5);
+  return h*ss(2.,5.,d)+m;
 }
 `;
 
@@ -56,9 +56,9 @@ const FACE = [/* lawn */`
   col = mix(${lin(0x7d4a30)}, ${lin(0x6b3a30)}, smoothstep(0.,6.,d));
   col = mix(col, ${lin(0x5d2f36)}, smoothstep(6.5,7.6,d));
   col = mix(col, ${lin(0x4c2740)}, smoothstep(9.,17.,d));
-  col = mix(col, ${lin(0x371d3a)}, smoothstep(18.,20.,d));
-  col *= .8+.5*smoothstep(.42,.75,n1.b);                       // crumbly, with paler bits of fibre
-  col = mix(col, ${lin(0x9a6440)}, smoothstep(.6,.9,n3.b)*.3);
+  col = mix(col, ${lin(0x44233f)}, smoothstep(18.,20.,d));
+  col *= (.86+.4*n2.b)*(.84+.4*smoothstep(.42,.75,n1.b)*smoothstep(.3,.6,n2.a));                       // crumbly, with paler bits of fibre
+  col = mix(col, ${lin(0x9a6440)}, smoothstep(.6,.9,n3.b)*.26*smoothstep(.42,.7,n2.a));
   lip = mix(${lin(0xe0a566)}, ${lin(0xc98a68)}, smoothstep(6.,20.,d)); bump = 1.;`,
 /* wood */`
   float wob = (n2.a-.5)*1.5, hw = halfW(p.y), edge = hw-abs(p.x);
@@ -127,11 +127,11 @@ export class Soil {
     this.wa = new Float32Array(n); this.wb = new Float32Array(n);
     this.act = []; this.rects = [];
     // slow, soft map of glow colours on the coarse grid
-    const m = CW * CH; this.gT = new Float32Array(m * 4); this.gC = new Float32Array(m * 4); this.gW = new Float32Array(m * 5); this.gV = new Float32Array(m * 5);
+    const m = CW * CH; this.gT = new Float32Array(m * 4); this.gC = new Float32Array(m * 4); this.gW = new Float32Array(m * 5); this.gV = new Float32Array(m * 5); this.occ = new Uint8Array(m); this.occT = new Uint8Array(m); this.occR = new Uint8Array(m);
     this.gBuf = new Uint8Array(m * 4); this.gTex = new THREE.DataTexture(this.gBuf, CW, CH); this.gTex.colorSpace = THREE.SRGBColorSpace; this.gTex.magFilter = this.gTex.minFilter = THREE.LinearFilter;
     this.glowT = 0; this.glowSig = -1; this.gLive = 0; this.glowDirty = true;
     this.un = { tF: { value: this.tex }, tG: { value: this.gTex }, tN: { value: getNoise() }, uTime: { value: 0 }, uNight: { value: 0 }, uStorm: { value: 0 }, uSpoil: { value: sim.spoil }, uWater: { value: -1e4 } };
-    this.defs = { SOIL: this.soil, UP: this.up ? 1 : 0, Y0: this.y0.toFixed(1), DOORG: map.doorG.toFixed(2) };
+    this.defs = { SOIL: this.soil, UP: this.up ? 1 : 0, Y0: this.y0.toFixed(1), DOORG: map.doorG.toFixed(2), SHAFT: SHAFT.toFixed(2) };
     this.makeFace(); this.makeDecor(); this.makePlans(); this.makeWater(); if (this.soil === 2) this.makeBark(); if (this.soil === 3) this.makeCurls();
     this.read(sim.nest, true);
   }
@@ -150,14 +150,15 @@ export class Soil {
         p.x = clamp(p.x, -halfW(p.y)+.3, halfW(p.y)-.3);
         #endif
         #if !UP
-        float land = 0.; if (iRect.y > -1.5) { land = landH(p.x,0.)-.015; p.y = mix(-1., land, position.y); }
+        if (iRect.y > -1.5) p.y = mix(-1., landH(p.x,0.), position.y);
         #endif
         float dz = 0.;
         if (iRect.z < 5.) { vec4 f = fieldAt(p); vec2 g = slopeAt(p); dz = depthAt(wide(f.x, g), g); }
-        vP = p; vZ = dz;
         #if !UP
-        if (iRect.y > -1.5 && dz > .2) p.y = min(p.y, max(-1., landH(p.x, dz)-.03));   // the back of the shaft stops at the crater
+        dz *= mix(1., SHAFT, smoothstep(-2.4,-.3,p.y));                    // the shaft widens towards the light ...
+        if (iRect.y > -1.5) p.y = mix(-1., landH(p.x,dz)-.012, position.y); // ... and its walls run all the way up to the rim of the mound
         #endif
+        vP = p; vZ = dz;
         #if SOIL==3
         dz -= .26*smoothstep(3.06,2.94,p.y)*(1.-smoothstep(0.,.3,dz));
         #endif
@@ -201,8 +202,10 @@ export class Soil {
         .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += warm*warm*glowing*(1.+.35*uNight+.25*uStorm)*(1.-.7*up) + lip*lp*(1.-open)*.06 + warm*dn*open*.07;`);
     };
     // chunks of 4x4 units: fine ones where something is dug, single quads elsewhere
-    const max = 700; this.fine = patch(this.res); this.flat = patch(1); this.meshes = [];
-    for (const g of [this.fine, this.flat]) { g.setAttribute('iRect', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; this.group.add(m); this.meshes.push(m); }
+    const max = 700; this.fine = patch(this.res); this.flat = patch(1); this.rim = patch(32); this.meshes = [];   // rim: the mouth of the nest always stays fine, it has to meet the ground exactly
+    for (const g of [this.fine, this.flat, this.rim]) { g.setAttribute('iRect', new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; this.group.add(m); this.meshes.push(m); }
+    // from further away the same chunks need fewer triangles
+    this.fines = [this.fine, ...[.62, .42].map((k) => { const g = patch(Math.max(8, Math.round(this.res * k))); g.setAttribute('iRect', this.fine.attributes.iRect); g.instanceCount = 0; return g; })];
     this.busy = new Uint8Array(16 * 9); this.cullKey = NaN; this.nds = [new THREE.Vector3(), new THREE.Vector3()];
   }
   /** Fill the two instance lists with the chunks the camera can see. */
@@ -213,9 +216,9 @@ export class Soil {
       for (let q = 0; q < 2; q++) { const z = q ? -NEST_D - .2 : .5; let k = v.z < -1e-4 ? (z - o.z) / v.z : 400; k = Math.min(k, 400); if (k < 0) k = 400; const X = o.x + v.x * k, Y = o.y + v.y * k; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
     }
     const key = Math.round(x0 * 8) + Math.round(x1 * 8) * 1009 + Math.round(y0 * 8) * 700001 + Math.round(y1 * 8) * 81000001 + this.busyVer * .137; if (key === this.cullKey) return; this.cullKey = key;
-    const A = this.fine.attributes.iRect, B = this.flat.attributes.iRect; let a = 0, b = 0;
+    const A = this.fine.attributes.iRect, B = this.flat.attributes.iRect, C = this.rim.attributes.iRect; let a = 0, b = 0, d = 0;
     const hit = (x, y, w, h) => x < x1 && x + w > x0 && y < y1 && y + h > y0;
-    const put = (fine, x, y, w, h) => { if (!hit(x, y, w, h + (this.up ? 0 : y === -1 ? 3 : 0))) return; if (fine) A.setXYZW(a++, x, y, w, h); else B.setXYZW(b++, x, y, w, h); };
+    const put = (fine, x, y, w, h) => { if (!hit(x, y, w, h + (this.up ? 0 : y === -1 ? 3 : 0))) return; if (fine && x >= -4 && x < 4 && (this.up ? y === 0 : y >= -4)) C.setXYZW(d++, x, y, w, h); else if (fine) A.setXYZW(a++, x, y, w, h); else B.setXYZW(b++, x, y, w, h); };
     const lo = this.up ? -4 : -64, hi = this.up ? 64 : 0;
     for (let y = lo; y < hi; y += 4) for (let x = -64; x < 64; x += 4) {
       const i = (x + 32) >> 2, j = Math.floor((y - this.y0) / 4), f = i >= 0 && i < 16 && j >= 0 && j < 9 && this.busy[j * 16 + i], top = !this.up && y === -4;
@@ -224,8 +227,13 @@ export class Soil {
       if (this.soil === 2 && !f) { put(1, x, y, 4, 4); continue; }     // the trunk edge curves
       put(f || base, x, y, f || base ? 4 : 4, top ? 3 : 4); if (top) put(1, x, -1, 4, 1);
     }
-    for (const [g, n] of [[this.fine, a], [this.flat, b]]) { g.instanceCount = n; g.attributes.iRect.needsUpdate = true; }
-    this.meshes[0].visible = a > 0; this.meshes[1].visible = b > 0;
+    for (const [g, n] of [[this.fine, a], [this.flat, b], [this.rim, d]]) { g.instanceCount = n; g.attributes.iRect.needsUpdate = true; }
+    this.meshes[0].visible = a > 0; this.meshes[1].visible = b > 0; this.meshes[2].visible = d > 0; for (const g of this.fines) g.instanceCount = a;
+    for (const { m, items, all, tone } of this.decor) {   // pack the buried things that are in view to the front
+      const M = m.instanceMatrix.array, T = m.instanceColor && m.instanceColor.array; let n = 0;
+      for (let i = 0; i < items.length; i++) { const it = items[i], r = it.root ? 5 : it.r * 1.6 + .2; if (!it.on || it.x + r < x0 || it.x - r > x1 || it.y + r < y0 || it.y - r > y1) continue; for (let q = 0; q < 16; q++) M[n * 16 + q] = all[i * 16 + q]; if (T) for (let q = 0; q < 3; q++) T[n * 3 + q] = tone[i * 3 + q]; n++; }
+      m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (T) m.instanceColor.needsUpdate = true; }
+    }
   }
 
   // ---- reading what was dug ----
@@ -240,7 +248,7 @@ export class Soil {
       if (!ch) continue; const a = bi * 16, b = bj * 16; let q = this.rects.find((o) => a <= o[2] + 17 && a + 15 >= o[0] - 17 && b <= o[3] + 17 && b + 15 >= o[1] - 17);
       if (q) { q[0] = Math.min(q[0], a); q[1] = Math.min(q[1], b); q[2] = Math.max(q[2], a + 15); q[3] = Math.max(q[3], b + 15); } else this.rects.push([a, b, a + 15, b + 15]);
     }
-    for (const q of this.rects) this.measure(q[0], q[1], q[2], q[3], all);
+    for (const q of this.rects) { this.tally(q[0], q[1], q[2], q[3]); this.measure(q[0], q[1], q[2], q[3], all); }
     if (this.rects.length) { this.glowDirty = true; this.dugVer = (this.dugVer || 0) + 1; this.checkDecor(all); }
   }
   /** Signed distance to the edge of the dug area, softened, for everything near a changed box. */
@@ -288,19 +296,21 @@ export class Soil {
     const t = this.tex; if (this.live) for (let j = q[1]; j <= q[3]; j++) t.addUpdateRange((j * NW + q[0]) * 4, (q[2] - q[0] + 1) * 4);
     return max < .004 || now;
   }
-  /** Colours of the light inside rooms and tunnels, blurred so they melt into each other. */
+  /** Count dug cells and rival tint per coarse cell, only where something changed. */
+  tally(a, b, c, d) {
+    const { D, T } = this.nest, O = this.occ, R = this.occT, i1 = c >> 2, j1 = d >> 2;
+    for (let j = b >> 2; j <= j1; j++) for (let i = a >> 2; i <= i1; i++) { let w = 0, t = 0; for (let v = 0, q = j * 4 * NW + i * 4; v < 4; v++, q += NW) for (let k = q; k < q + 4; k++) if (D[k]) { w++; if (T[k] > t) t = T[k]; } O[j * CW + i] = w; R[j * CW + i] = t; }
+  }
+  /** Colours of the light inside rooms and tunnels, blurred so they melt into each other. Runs while digging, so it stays lean. */
   glow() {
-    const n = this.nest, W = this.gW, V = this.gV, c = new THREE.Color(), put = (k, hex, w, g) => { c.setHex(hex, THREE.LinearSRGBColorSpace); W[k] = c.r * w; W[k + 1] = c.g * w; W[k + 2] = c.b * w; W[k + 3] = g * w; W[k + 4] = w; };
-    for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) {
-      let w = 0, t = 0; for (let v = 0; v < 4; v++) for (let u = 0; u < 4; u++) { const q = (j * 4 + v) * NW + i * 4 + u; if (n.D[q]) { w++; t = Math.max(t, n.T[q]); } }
-      const x = n.cx(i), y = n.cy(j), r = w ? n.rooms.find((o) => inRoom(o, x, y, 1.04)) : null, k = (j * CW + i) * 5;
-      if (r && !t) put(k, ROOM_GLOW[r.kind] || 0xf08a4b, w / 16 + .001, 1); else put(k, TUNNEL[t] ?? TUNNEL[0], w / 16 + .0004, .1);
-    }
+    const n = this.nest, W = this.gW, V = this.gV, O = this.occ, R = this.occT, own = this.occR, X = CW * 5;
+    own.fill(0); for (let r = n.rooms.length - 1; r >= 0; r--) { const o = n.rooms[r], q = 1.04, i0 = Math.max(0, Math.floor((o.cx - o.rx * q + WX) / CCELL) - 1), i1 = Math.min(CW - 1, Math.ceil((o.cx + o.rx * q + WX) / CCELL)), j0 = Math.max(0, Math.floor((o.cy - o.ry * q - this.y0) / CCELL) - 1), j1 = Math.min(CH - 1, Math.ceil((o.cy + o.ry * q - this.y0) / CCELL)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (O[j * CW + i] && inRoom(o, n.cx(i), n.cy(j), q)) own[j * CW + i] = r + 1; }
+    for (let c = 0, k = 0; c < CW * CH; c++, k += 5) { const t = R[c], r = own[c] && !t, h = r ? ROOM_GLOW[n.rooms[own[c] - 1].kind] || 0xf08a4b : TUNNEL[t] ?? TUNNEL[0], w = O[c] / 16 + (r ? .001 : .0004); W[k] = (h >> 16) / 255 * w; W[k + 1] = (h >> 8 & 255) / 255 * w; W[k + 2] = (h & 255) / 255 * w; W[k + 3] = r ? w : .1 * w; W[k + 4] = w; }
     for (let p = 0; p < 2; p++) {
-      for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) { const a = (j * CW + Math.max(0, i - 1)) * 5, b = (j * CW + i) * 5, d = (j * CW + Math.min(CW - 1, i + 1)) * 5; for (let q = 0; q < 5; q++) V[b + q] = W[a + q] + W[b + q] + W[d + q]; }
-      for (let j = 0; j < CH; j++) for (let i = 0; i < CW; i++) { const a = (Math.max(0, j - 1) * CW + i) * 5, b = (j * CW + i) * 5, d = (Math.min(CH - 1, j + 1) * CW + i) * 5; for (let q = 0; q < 5; q++) W[b + q] = (V[a + q] + V[b + q] + V[d + q]) / 9; }
+      for (let j = 0; j < CH; j++) { const o = j * X, e = o + X - 5; for (let q = 0; q < 5; q++) { V[o + q] = W[o + q] * 2 + W[o + 5 + q]; V[e + q] = W[e + q] * 2 + W[e - 5 + q]; } for (let k = o + 5; k < e; k++) V[k] = W[k - 5] + W[k] + W[k + 5]; }
+      for (let j = 0; j < CH; j++) { const o = j * X, a = j ? -X : 0, d = j < CH - 1 ? X : 0; for (let k = o; k < o + X; k++) W[k] = (V[k + a] + V[k] + V[k + d]) / 9; }
     }
-    for (let k = 0; k < CW * CH; k++) { const w = 1 / W[k * 5 + 4]; for (let q = 0; q < 4; q++) this.gT[k * 4 + q] = W[k * 5 + q] * w; }
+    for (let k = 0, a = 0, b = 0; k < CW * CH; k++, a += 5, b += 4) { const w = 1 / W[a + 4]; this.gT[b] = W[a] * w; this.gT[b + 1] = W[a + 1] * w; this.gT[b + 2] = W[a + 2] * w; this.gT[b + 3] = W[a + 3] * w; }
     this.gLive = 1;
   }
 
@@ -313,10 +323,10 @@ export class Soil {
       const m = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length)); m.castShadow = !!o.cast; m.receiveShadow = true; m.frustumCulled = false;
       const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
       items.forEach((it, i) => { m.setMatrixAt(i, M.compose(P.set(it.x, it.y, it.z || 0), Q.setFromEuler(E.set(it.rx || 0, it.ry || 0, it.rz || 0)), S.set(it.sx || it.s || 1, it.sy || it.s || 1, it.sz || it.s || 1))); m.setColorAt(i, C.set(it.c ?? 0xffffff)); it.on = 1; });
-      this.group.add(m); D.push({ m, items });
+      this.group.add(m); D.push({ m, items, all: m.instanceMatrix.array.slice(), tone: m.instanceColor ? m.instanceColor.array.slice() : null }); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor?.setUsage(THREE.DynamicDrawUsage);
     };
     const rx = () => (rnd() - .5) * 84, deep = (a, b) => -(a + rnd() * (b - a)), pick = (l) => l[Math.floor(rnd() * l.length)];
-    const pebble = (n, cols, sizes, y) => add(tint(lump(1, low ? 2 : 3, .09, 2.2), 0xffffff), toy({ roughness: .5 }), n * dens, 0, () => { const r = sizes[0] + rnd() ** 2 * (sizes[1] - sizes[0]), Y = y(); return { x: rx(), y: Y, z: -.02, r, sx: r * .86, sy: r * 1.12, sz: r * .55, rz: (rnd() - .5) * 2.6, ry: (rnd() - .5) * .5, c: pick(typeof cols === 'function' ? cols(Y) : cols) }; });
+    const pebble = (n, cols, sizes, y) => add(tint(lump(1, 2, .09, 2.2), 0xffffff), toy({ roughness: .5 }), n * dens, 0, () => { const r = sizes[0] + rnd() ** 2 * (sizes[1] - sizes[0]), Y = y(); return { x: rx(), y: Y, z: -.02, r, sx: r * .86, sy: r * 1.12, sz: r * .55, rz: (rnd() - .5) * 2.6, ry: (rnd() - .5) * .5, c: pick(typeof cols === 'function' ? cols(Y) : cols) }; });
     if (s === 0 || s === 1) {
       const rootMat = toy({ roughness: .55 }), rc = s ? 0xe8c9a0 : 0xf5e2ae;
       const rootGeo = (v) => { const mk = (x, y, dx, dy, r, k) => { const o = []; for (let i = 0; i <= 9; i++) { const t = i / 9; o.push([x + dx * t + Math.sin(t * 5 + k) * .22 * (1 - t * .3) - Math.sin(k) * .22, y + dy * t, .02 + Math.sin(t * 3.1) * .06, r * (1 - t * .86)]); } return o; }; const m = mk(0, .35, v ? .55 : .25, v ? -2.7 : -4.3, .23, v * 2); const b = [tube(m, 7)]; const br = (i, dx, dy, r) => b.push(tube(mk(m[i][0], m[i][1], dx, dy, r, i), 6)); br(4, v ? -1 : .85, v ? -1.2 : -1.1, .11); br(v ? 3 : 6, v ? 1.2 : -.55, v ? -1 : -1.2, .09); return tint(merge(b), (x, y) => new THREE.Color(rc).multiplyScalar(1 - .12 * sm(0, -4, y))); };
@@ -326,7 +336,7 @@ export class Soil {
     }
     if (s === 0) {
       pebble(190, (y) => (y > -10 ? [0x775488, 0x8a6096, 0xf4b49a, 0xeca894] : [0x9a6484, 0xa87290, 0x865680, 0xe4aa9c]), [.2, .6], () => deep(1.2, 44));
-      for (let c = 0; c < 9; c++) { const cx = rx(), cy = deep(9, 34); add(tint(lump(1, 2, .09, c), 0xffffff), toy({ roughness: .5 }), 5, 0, () => { const r = .16 + rnd() * .24; return { x: cx + (rnd() - .5) * 2.6, y: cy + (rnd() - .5) * 2, z: -.02, r, sx: r * .85, sy: r * 1.1, sz: r * .55, rz: rnd() * 3, c: pick([0x8a5474, 0x7a4a70]) }; }, { gap: .02 }); if (c > 1 && low) break; }
+      const heaps = Array.from({ length: low ? 3 : 9 }, () => [rx(), deep(9, 34)]); add(tint(lump(1, 1, .09, 4), 0xffffff), toy({ roughness: .5 }), heaps.length * 5, 0, (i) => { const [cx, cy] = heaps[(i / 5) | 0], r = .16 + rnd() * .24; return { x: cx + (rnd() - .5) * 2.6, y: cy + (rnd() - .5) * 2, z: -.02, r, sx: r * .85, sy: r * 1.1, sz: r * .55, rz: rnd() * 3, c: pick([0x8a5474, 0x7a4a70]) }; }, { gap: .02 });
     }
     const shell = () => { const o = [], T = 2.35 * 6.2832; for (let i = 0; i <= 46; i++) { const t = i / 46, a = t * T, r = .1 + .74 * t ** 1.05; o.push([Math.cos(a) * r, Math.sin(a) * r, 0, .065 + .105 * t]); } return tint(tube(o, 9), (x, y) => new THREE.Color(0xf7e2ae).multiplyScalar(1 - .1 * (1 - Math.hypot(x, y)))); };
     if (s === 0 || s === 1) { const m = toy({ roughness: .5 }); m.side = THREE.DoubleSide; add(shell(), m, s ? 7 : 20, 0, () => { const k = .85 + rnd() * .75; return { x: rx(), y: deep(6, 42), z: .02, ry: rnd() > .4 ? 0 : Math.PI, s: k, rz: rnd() * 6, r: k * .95, c: s ? 0xd8c0b8 : 0xffffff }; }, { gap: .8 }); }
@@ -361,12 +371,12 @@ export class Soil {
     this.puff = new Pool(this.group, tint(ball(1, 0, 0, 0, 8, 6), 0xffffff), toy({ roughness: .9 }), 60, { color: 1 }); this.puffs = Array.from({ length: 60 }, () => ({ t: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, s: 0, c: 0 })); this.puffI = 0;
   }
   checkDecor(quiet) {
-    const n = this.nest, gone = (x, y) => { const k = n.fineAt(x, y); return k >= 0 && this.tgt[k] > -.5; }, zero = new THREE.Matrix4().makeScale(0, 0, 0); let hit = 0;
-    for (const { m, items } of this.decor) items.forEach((it, i) => {
+    const n = this.nest, gone = (x, y) => { const k = n.fineAt(x, y); return k >= 0 && this.tgt[k] > -.5; }; let hit = 0;
+    for (const { items } of this.decor) items.forEach((it, i) => {
       if (!it.on) return; let out = false;
       if (it.root) { for (let q = .4; q < it.h && !out; q += .5) out = gone(it.x + .2, -q) || gone(it.x + (it.ry ? -.5 : .5), -q); }
       else { const r = it.r * .95; out = gone(it.x, it.y) || gone(it.x - r, it.y) || gone(it.x + r, it.y) || gone(it.x, it.y - r) || gone(it.x, it.y + r); }
-      if (!out) return; it.on = 0; m.setMatrixAt(i, zero); m.instanceMatrix.needsUpdate = true;
+      if (!out) return; it.on = 0; this.cullKey = NaN;
       if (!quiet && hit++ < 4) this.puffAt(it.x, it.y - (it.root ? 1.2 : 0), it.c ?? (it.root ? 0xf3dfa8 : 0xf0c8a0));
     });
   }
@@ -380,7 +390,7 @@ export class Soil {
     this.fillMat = new THREE.MeshBasicMaterial({ color: MINT, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false });
     this.fill = new THREE.Mesh(this.fillGeo, this.fillMat); this.fill.visible = false; this.fill.frustumCulled = false; this.fill.renderOrder = 5; this.group.add(this.fill);
     this.lines = []; this.pre = []; this.planSig = -1;
-    this.clod = new Pool(this.group, tint(lump(1, 2, .1, 1.4, 2.1), 0xffffff), toy({ roughness: .6, grain: .5 }), 260, { color: 1, cast: true });
+    this.clod = new Pool(this.group, tint(lump(1, 1, .1, 1.4, 2.1), 0xffffff), toy({ roughness: .6, grain: .5 }), 260, { color: 1, cast: true });
     const leaf = new THREE.BufferGeometry(); { const p = [], q = []; for (let i = 0; i <= 8; i++) { const t = i / 8, w = Math.sin(Math.PI * Math.min(1, t * 1.06) ** .8) * .42; for (const s of [-1, 0, 1]) p.push(t * 1.8 - .9, s * w, (s ? .1 : 0) + Math.sin(t * 3) * .14); if (i) for (let s = 0; s < 2; s++) { const a = (i - 1) * 3 + s; q.push(a, a + 3, a + 1, a + 1, a + 3, a + 4); } } leaf.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); leaf.setIndex(q); leaf.computeVertexNormals(); }
     this.leaf = new Pool(this.group, tint(leaf, (x, y) => (Math.abs(y) < .02 ? 0x9be86a : 0x3fb548)), toy({ roughness: .4, side: THREE.DoubleSide }), 8, { cast: true });
     this.rubSig = '';
@@ -448,7 +458,7 @@ export class Soil {
     }
     for (const s of n.sites) { let last = null; for (const b of s.bites) if (b[4]) last = b; if (!last) continue; for (let k = 0; k < 7; k++) { const x = last[0] + (hash(k, s.done) - .5) * 1.5, r = .1 + hash(k, s.id) * .13; if (!n.isOpen(x, last[1])) continue; C.put(x, this.floorUnder(x, last[1]) + r * .5, -.5 - hash(k, 3) * .7, r, r, r, k, k, k, c(k + s.done)); } }
     if (pl > 0) {
-      const top = this.up ? .1 : groundH(this.map, 0, 0, sim.spoil) - .95, z0 = this.up ? .05 : -.75, N = 30, m = Math.ceil(pl * N);
+      const top = this.up ? .1 : moundH(this.map, 0, 0, sim.spoil) - .95, z0 = this.up ? .05 : -.75, N = 30, m = Math.ceil(pl * N);
       for (let k = 0; k < m; k++) { const row = Math.floor(k / 5), x = ((k % 5) - 2) * .42 + (row % 2) * .2 - .1, grow = Math.min(1, pl * N - k), r = (.2 + hash(k, 2) * .12) * grow; C.put(x * (this.up ? 1 - row * .07 : 1), top + row * .27, z0 - (this.up ? 0 : hash(k, 3) * .9) + .1, r * 1.15, r, r, k, k * 1.3, 0, k % 3 ? [0xb7a2b4, 0xe8c0a8, 0x8a7494][k % 7 % 3] : c(k)); }
       if (pl > .45) for (let k = 0; k < 4; k++) { const q = sm(.45 + k * .1, .65 + k * .1, pl); if (q > 0) L.put((k - 1.5) * .5, top + .6 + (k % 2) * .5, z0 + .42, q * .85, q, q, k * 1.9 - .8, .25, 0); }
     }
@@ -499,7 +509,7 @@ export class Soil {
     for (let k = 0; k < f.length; k++) { if (f[k] === INF) continue; const y = n.cy((k / CW) | 0), s = wy > -1e8 ? (y < wy && y > wy - 1.6 ? f[k] : 1e8 + Math.abs(y - wy) * 1e3) : y * 100 + f[k] * .01; if (s < bs) { bs = s; best = k; } }
     if (best < 0) return false; const P = []; let c = best, g = 0;
     while (c >= 0 && g++ < 400) { P.push([n.cx(c % CW), n.cy((c / CW) | 0)]); if (f[c] === 0) break; const i = c % CW, j = (c / CW) | 0; let b = -1, bd = f[c]; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const q = c + v * CW + u; if ((u || v) && i + u >= 0 && i + u < CW && j + v >= 0 && j + v < CH && f[q] < bd) { bd = f[q]; b = q; } } c = b; }
-    P.reverse(); P.unshift([0, groundH(this.map, 0, 0, sim.spoil) + .25], [0, 0]);
+    P.reverse(); P.unshift([0, moundH(this.map, 0, 0, sim.spoil) + .25], [0, 0]);
     // run along tunnel floors, fall straight down shafts
     for (let i = 2; i < P.length - 1; i++) { const a = P[Math.max(0, i - 2)], b = P[Math.min(P.length - 1, i + 2)], h = Math.abs(b[0] - a[0]) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1), y = this.floorUnder(P[i][0], P[i][1]) + .3; P[i][2] = P[i][1] + (y - P[i][1]) * h * h * (P[i][1] - y < 4 ? 1 : 0); }
     for (const q of P) if (q[2] !== undefined) { q[1] = q[2]; q.length = 2; }
@@ -556,15 +566,17 @@ export class Soil {
   // ---- every frame ----
   update(sim, view, dt) {
     const n = sim.nest, u = this.un, first = !this.live; u.uTime.value = view.time % 1000; u.uNight.value = view.night; u.uStorm.value = view.storm; u.uSpoil.value += (sim.spoil - u.uSpoil.value) * Math.min(1, dt * 2 + (first ? 1 : 0));
-    if (n !== this.nest) { this.read(n, true); this.planSig = -1; } else if (n.dirty) this.read(n);
+    let busy = false; if (n !== this.nest) { this.read(n, true); this.planSig = -1; } else if (n.dirty) { this.read(n); busy = true; }
     this.readPlans(n); this.flow(dt, first); if (this.fullUp) { this.tex.clearUpdateRanges(); this.fullUp = false; }
     this.glowT -= dt; let rs = n.rooms.length; for (const r of n.rooms) rs = (rs * 31 + r.id) % 1e6; if (rs !== this.glowSig) { this.glowSig = rs; this.glowDirty = true; }
-    if (this.glowDirty && this.glowT <= 0) { this.glowDirty = false; this.glowT = .35; this.glow(); }
+    if (this.glowDirty && this.glowT <= 0 && !busy) {   // new light can wait for the next picture when this one already had digging to show
+      this.glowDirty = false; this.glowT = .35; this.glow(); }
     if (this.gLive) { const k = first ? 1 : Math.min(1, dt * 7), a = this.gT, b = this.gC, c = this.gBuf; let m = 0; for (let i = 0; i < b.length; i++) { const d = a[i] - b[i]; b[i] += d * k; c[i] = b[i] * 255; if (d > m || -d > m) m = Math.abs(d); } this.gTex.needsUpdate = true; if (m < .004) this.gLive = 0; }
+    { const px = view.px * (this.ctx.renderer?.getPixelRatio?.() || 1), l = this.lv || 0, at = [78, 46]; if (l < 2 && px < at[l] * .95) this.lv = l + 1; else if (l > 0 && px > at[l - 1] * 1.05) this.lv = l - 1; this.meshes[0].geometry = this.fines[this.lv || 0]; this.group.visible = view.nest !== false; }
     this.cull(view); this.rubble(sim); this.flood(sim, dt); this.dashes(view.time);
     if (this.puffing) { const P = this.puff; let on = false; P.begin(); for (const p of this.puffs) if (p.t < 1) { p.t += dt * 2; p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= dt * 3; p.z += dt * .5; const s = p.s * Math.sin(Math.min(1, p.t * .8 + .2) * 3.1416); if (p.t < 1) { on = true; P.put(p.x, p.y, p.z, Math.max(.001, s), undefined, undefined, 0, 0, 0, p.c); } } P.end(); this.puffing = on; }
   }
   dispose() {
-    this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.group.removeFromParent(); this.tex.dispose(); this.gTex.dispose(); freeNoise();
+    for (const g of this.fines) g.dispose(); this.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); if (o.isInstancedMesh) o.dispose(); }); this.group.removeFromParent(); this.tex.dispose(); this.gTex.dispose(); freeNoise();
   }
 }

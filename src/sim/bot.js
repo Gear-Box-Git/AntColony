@@ -64,7 +64,10 @@ export class Bot {
     const bad = n.rooms.find((r) => r.mould > 0 && r.stock > r.cap * .5);
     if (bad) {
       const to = n.rooms.filter((r) => r.kind === 'larder' && r.done && r !== bad && r.stock < r.cap * .7).sort((a, b) => n.warmth(a.cy) - n.warmth(b.cy))[0];
-      if (to && !s.hauls.some((h) => h[0] === bad.id)) return this.line(GATHER, [[bad.cx, bad.cy], [to.cx, to.cy]], 1);
+      if (to && !s.hauls.some((h) => h[0] === bad.id)) { // along the tunnels, as a player would draw it
+        const n = s.nest, f = n.roomField(to, s.t), v = [0, 0, 0], p = [bad.cx, bad.cy], pts = [[...p]]; for (let i = 0; i < 400; i++) { n.flow(f, p[0], p[1], v); if (v[2] <= 0 || v[2] >= 65535) break; p[0] += v[0] * .35; p[1] += v[1] * .35; if (i % 2) pts.push([...p]); }
+        pts.push([to.cx, to.cy]); return this.line(GATHER, pts, 1);
+      }
     }
     return false;
   }

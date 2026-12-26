@@ -3,11 +3,11 @@ import { GATHER, GUARD, DIG, KEEP } from './sim/constants.js';
 
 export class Input {
   constructor(game, canvas) {
-    this.game = game; this.canvas = canvas; this.p = { x: innerWidth / 2, y: innerHeight / 2, sx: 0, sy: 0 }; this.mode = null; this.touches = new Map(); this.keys = new Set(); this.pad = { x: 0, y: 0, on: false, was: [], nav: 0 }; this.padUi = true;
+    this.game = game; this.canvas = canvas; this.p = { x: innerWidth / 2, y: innerHeight / 2, sx: 0, sy: 0 }; this.mode = null; this.fed = []; this.touches = new Map(); this.keys = new Set(); this.pad = { x: 0, y: 0, on: false, was: [], nav: 0 }; this.padUi = true;
     canvas.addEventListener('pointerdown', (e) => this.down(e)); addEventListener('pointermove', (e) => this.move(e)); addEventListener('pointerup', (e) => this.up(e)); addEventListener('pointercancel', (e) => this.up(e, true));
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!this.can()) return; const n = this.ndc(e.clientX, e.clientY); if (e.ctrlKey || Math.abs(e.deltaX) < 1) this.rig.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * .0017), n[0], n[1]); else this.panPx(-e.deltaX, -e.deltaY); }, { passive: false });
     addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (this.game.state === 'flight') return; if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && e.key !== 'Escape') return; if (this.mode && e.key === 'Escape') { this.cancel(); e.preventDefault(); return; } if (this.game.ui.key(e)) { e.preventDefault(); return; } this.keys.add(e.code); if (e.code === 'F11') { e.preventDefault(); this.game.toggleFullscreen(); } if (e.code === 'KeyF') this.game.home(); });
+    addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (this.game.state === 'flight') return; if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && !/^(Escape|Tab|ArrowUp|ArrowDown)$/.test(e.key)) return; if (this.mode && e.key === 'Escape') { this.cancel(); e.preventDefault(); return; } if (this.game.ui.key(e)) return; if (e.key === 'Enter' && !e.repeat && this.can()) { this.pen(); e.preventDefault(); return; } this.keys.add(e.code); if (e.code === 'F11') { e.preventDefault(); this.game.toggleFullscreen(); } if (e.code === 'KeyF') this.game.home(); });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); if (this.mode) this.finish(true); });
   }
   get rig() { return this.game.stage.rig; }
@@ -17,7 +17,7 @@ export class Input {
   panPx(dx, dy) { const v = this.game.stage.view; this.rig.pan(-dx / v.px, dy / v.px * (1 + v.lawnness * .45)); }
 
   down(e) {
-    this.game.wake(); if (!this.can()) return; this.kind = e.pointerType; this.p.x = e.clientX; this.p.y = e.clientY;
+    this.game.wake(); if (!this.can()) return; if (this.penned) this.pen(); this.kind = e.pointerType; this.p.x = e.clientX; this.p.y = e.clientY;
     if (e.pointerType === 'touch') {
       this.touches.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.touches.size === 2) { if (this.mode && this.mode !== 'pinch') this.cancel(); this.mode = 'pinch'; this.pin = this.pinch(); return; }
@@ -26,17 +26,24 @@ export class Input {
     if (e.button === 1 || e.button === 2) { this.mode = 'pan'; this.id = e.pointerId; return; }
     if (e.button !== 0) return; this.id = e.pointerId; this.mode = 'press'; this.p.sx = e.clientX; this.p.sy = e.clientY; this.erase = e.shiftKey; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* the pointer may already be gone */ }
   }
+  /** Enter puts the brush down on the ground, the arrow keys draw with it, and Enter lifts it again. */
+  pen() {
+    const p = this.p; if (this.penned) { this.penned = false; if (this.mode === 'press') this.tap(p.x, p.y); else if (this.mode) this.finish(); this.mode = null; return; }
+    if (this.mode) return; if (this.kind === undefined || this.byKeys) { p.x = innerWidth / 2; p.y = innerHeight / 2; } this.kind = 'mouse'; p.sx = p.x; p.sy = p.y; this.mode = 'press'; this.erase = false; this.penned = true;
+  }
   pinch() { const [a, b] = [...this.touches.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1])]; }
   move(e) {
-    this.kind = e.pointerType; this.pad.on = false; const dx = e.clientX - this.p.x, dy = e.clientY - this.p.y;
+    this.kind = e.pointerType; this.pad.on = this.byKeys = false; const dx = e.clientX - this.p.x, dy = e.clientY - this.p.y;
     if (e.pointerType === 'touch' && this.touches.has(e.pointerId)) this.touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (this.mode === 'pinch') { if (this.touches.size === 2) { const q = this.pinch(), n = this.ndc(q[0], q[1]); this.panPx(q[0] - this.pin[0], q[1] - this.pin[1]); if (q[2] > 10) this.rig.zoom(this.pin[2] / q[2], n[0], n[1]); this.pin = q; } return; }
-    this.p.x = e.clientX; this.p.y = e.clientY; if (this.mode === 'pan') this.panPx(dx, dy);
+    this.p.x = e.clientX; this.p.y = e.clientY; if (this.mode === 'paint' && e.pointerId === this.id) { const L = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const c of L.length ? L : [e]) this.fed.push([c.clientX, c.clientY]); if (this.fed.length > 60) this.fed.splice(0, this.fed.length - 60); }   // every point counts, or quick curves lose their corners
+    if (this.mode === 'pan') this.panPx(dx, dy);
     if (this.mode === 'press' && Math.hypot(e.clientX - this.p.sx, e.clientY - this.p.sy) > 7) this.start();
   }
   up(e, lost) {
     if (e.pointerType === 'touch') this.touches.delete(e.pointerId);
     if (this.mode === 'pinch') { if (!this.touches.size) this.mode = null; return; } if (!this.mode || e.pointerId !== this.id) return;
+    if (!lost && (e.clientX || e.clientY)) { this.p.x = e.clientX; this.p.y = e.clientY; }
     if (this.mode === 'press' && !lost) this.tap(this.p.sx, this.p.sy); else this.finish(lost); this.mode = null;
   }
 
@@ -46,7 +53,7 @@ export class Input {
     if (this.erase) { this.mode = 'erase'; return; }
     if (b === DIG) {
       if (s.doorNear(q.x, q.y, q.zone) || (q.zone === 1 && s.gapNear(q.x, q.y))) { this.mode = 'digat'; return; }
-      if (q.zone === 0) { g.ui.toast('Dig scent works in the soil, or on the door to plug it', 'info', { x: this.p.x, y: this.p.y }); return; }
+      if (q.zone === 0) { g.ui.toast('Dig scent works inside the nest, or on the door to plug it', 'info', { x: this.p.x, y: this.p.y }); return; }
       this.mode = s.nest.isOpen(q.x, q.y) ? 'tunnel' : 'room'; g.audio?.brush('start', { type: DIG, len: 0, speed: 0 }); return;
     }
     if (q.zone === 1 && !s.nest.isOpen(q.x, q.y)) { const o = near(s, q.x, q.y); if (!o) { g.ui.toast('Paint inside the tunnels, or out on the ground', 'info', { x: this.p.x, y: this.p.y }); return; } this.w.x = o[0]; this.w.y = o[1]; }
@@ -54,12 +61,12 @@ export class Input {
     if (q.zone === 1 && b < 2 && Math.abs(q.x) < 2.6 && Math.abs(q.y) < 3.2) { this.mode = 'mouth'; return; }
     this.lay(); }
   lay() {
-    const g = this.game, s = g.sim, b = g.brush; this.mode = 'paint'; s.paintBegin(b, this.w.zone, this.w.x, this.w.y); g.audio?.brush('start', { type: b, len: 0, speed: 0 }); this.dry = false; this.fast = 0;
+    const g = this.game, s = g.sim, b = g.brush; this.mode = 'paint'; this.fed.length = 0; s.paintBegin(b, this.w.zone, this.w.x, this.w.y); g.audio?.brush('start', { type: b, len: 0, speed: 0 }); this.dry = false; this.fast = 0;
   }
-  cancel() { const g = this.game; if (this.mode === 'paint') g.sim.paintEnd(); g.stage.m.soil?.preview?.(null); g.audio?.brush('end', { type: g.brush, len: 0, speed: 0 }); this.mode = null; }
+  cancel() { const g = this.game; if (this.mode === 'paint') { g.sim.trails.undo(); g.sim.grid = null; } g.stage.m.soil?.preview?.(null); g.audio?.brush('end', { type: g.brush, len: 0, speed: 0 }); this.mode = null; }
   finish(lost) {
     const g = this.game, s = g.sim, m = this.mode; this.mode = null; if (!s) return; g.stage.m.soil?.preview?.(null);
-    if (m === 'paint') { s.paintEnd(); if (!g.speed) s.findOptions(); g.audio?.brush('end', { type: g.brush, len: 1, speed: 0 }); return; }
+    if (m === 'paint') { const q = this.at(this.p.x, this.p.y); if (!lost && q && q.zone === this.w.zone && Math.hypot(q.x - this.w.x, q.y - this.w.y) < 9) this.brushTo(q.x, q.y); s.paintEnd(); if (!g.speed) s.findOptions(); g.audio?.brush('end', { type: g.brush, len: 1, speed: 0 }); return; }
     if (m === 'room' || m === 'tunnel') g.audio?.brush('end', { type: DIG, len: 1, speed: 0 }); if (lost) return;
     if (m === 'digat') return this.digAt(this.w);
     if (m === 'tunnel') { const r = s.buildTunnel(this.pts); if (typeof r === 'string') g.ui.toast(r, 'bad', { x: this.p.x, y: this.p.y }); return; }
@@ -70,6 +77,15 @@ export class Input {
     if (s.scent < cost) { g.ui.empty(); g.ui.toast('Not enough scent for a room yet', 'bad', { x: at.x, y: at.y }); return; }
     g.stage.m.soil?.preview?.({ kind: 'room', ...o, ok: true }); g.picking = true; const kind = await g.ui.pickRoom({ ...o, x: at.x, y: at.y }); g.picking = false; g.stage.m.soil?.preview?.(null);
     if (!kind || g.sim !== s) return; const r = s.buildRoom(kind, o.cx, o.cy, o.rx, o.ry); if (typeof r === 'string') g.ui.toast(r, 'bad', at);
+  }
+  /** Lay scent from where the brush is to (nx, ny), keeping to the tunnels when below ground. */
+  brushTo(nx, ny) {
+    const g = this.game, s = g.sim, ox = this.w.x, oy = this.w.y, zone = this.w.zone, n = Math.ceil(Math.hypot(nx - ox, ny - oy) / .35);
+    for (let i = 1; i <= n && !this.dry; i++) {
+      let px = ox + (nx - ox) * i / n, py = oy + (ny - oy) * i / n; if (zone === 1 && !s.nest.isOpen(px, py)) { const o = near(s, px, py); if (!o) continue; px = o[0]; py = o[1]; }
+      if (s.paintMove(px, py) === 'empty') { this.dry = true; const c = s.trails.stroke; if (c && c.last) { c.hx = c.last.x; c.hy = c.last.y; } g.audio?.brush('empty', { type: g.brush }); g.ui.empty(); }
+    }
+    this.w.x = nx; this.w.y = ny;
   }
   digAt(q) {
     const g = this.game, r = g.sim.digAt(q.zone, q.x, q.y); if (!r) return false; g.audio?.brush('end', { type: DIG, len: 6, speed: 0 });
@@ -94,7 +110,8 @@ export class Input {
   update(dt) {
     const g = this.game, K = this.keys; if (g.state !== 'play') { this.gamepad(dt); return; }
     if (this.can()) {
-      const v = 16 * dt * Math.max(.45, this.rig.td / 26), k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); this.rig.pan((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * v, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * v);
+      const v = 16 * dt * Math.max(.45, this.rig.td / 26), k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0); const kx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), ky = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); if (this.penned && !this.mode) this.penned = false;
+      if (this.penned) { const p = this.p, u = 330 * dt; p.x = Math.max(2, Math.min(innerWidth - 2, p.x + kx * u)); p.y = Math.max(2, Math.min(innerHeight - 2, p.y - ky * u)); if (this.mode === 'press' && Math.hypot(p.x - p.sx, p.y - p.sy) > 7) this.start(); } else if (kx || ky) { this.rig.pan(kx * v, ky * v); this.byKeys = true; }   // panned by keys: the middle of the picture is where she is looking
       if (K.has('Equal') || K.has('KeyE') || K.has('NumpadAdd')) this.rig.zoom(1 - dt * 1.4); if (K.has('Minus') || K.has('KeyQ') || K.has('NumpadSubtract')) this.rig.zoom(1 + dt * 1.4);
     } else if (this.mode && this.mode !== 'pinch' && !g.picking) this.finish(true);
     this.gamepad(dt); const s = g.sim, m = this.mode, x = this.p.x, y = this.p.y; if (!s) return;
@@ -107,13 +124,12 @@ export class Input {
         if (q.zone === 0) { s.paintEnd(); this.w = { x: 0, y: s.map.doorG, zone: 0 }; this.lay(); } else if (Math.abs(q.x) < 3 && !this.dry) { s.paintMove(0, s.map.doorG); this.w.x = 0; this.w.y = s.map.doorG; }
       }
       if (q && q.zone === this.w.zone) {
-        const sm = 1 - Math.exp(-dt * (g.settings.smooth > .01 ? 34 - 22 * g.settings.smooth : 200)), ox = this.w.x, oy = this.w.y; let nx = ox + (q.x - ox) * sm, ny = oy + (q.y - oy) * sm; const st = Math.hypot(nx - ox, ny - oy); this.fast += (st / Math.max(dt, .004) - this.fast) * .2;
         if (m === 'paint') {
-          const n = Math.ceil(st / .35); for (let i = 1; i <= n && !this.dry; i++) {
-            let px = ox + (nx - ox) * i / n, py = oy + (ny - oy) * i / n; if (q.zone === 1 && !s.nest.isOpen(px, py)) { const o = near(s, px, py); if (!o) continue; px = o[0]; py = o[1]; }
-            if (s.paintMove(px, py) === 'empty') { this.dry = true; g.ui.empty(); g.audio?.brush('empty', { type: g.brush }); g.ui.toast('Out of scent. The queen is making more', 'bad', { x, y }); }
-          }
-          this.w.x = nx; this.w.y = ny; const c = s.trails.stroke; if (c && !this.dry) g.audio?.brush('move', { type: g.brush, len: c.len, speed: this.fast });
+          // the brush glides after the pointer, through every point the mouse reported since the last frame
+          const L = this.fed, k = Math.max(1, L.length), sm = 1 - Math.exp(-dt / k * (g.settings.smooth > .01 ? 40 - 26 * g.settings.smooth : 400)), ox = this.w.x, oy = this.w.y;
+          for (let i = 0; i < k; i++) { const c = i < k - 1 ? this.at(L[i][0], L[i][1]) : q; if (c && c.zone === this.w.zone) this.brushTo(this.w.x + (c.x - this.w.x) * sm, this.w.y + (c.y - this.w.y) * sm); } L.length = 0;
+          this.fast += (Math.hypot(this.w.x - ox, this.w.y - oy) / Math.max(dt, .004) - this.fast) * .2; const c = s.trails.stroke; if (c && !this.dry) { if (this.w.zone === 0 || s.nest.isOpen(q.x, q.y)) { c.hx = q.x; c.hy = q.y; } // the ribbon is drawn right up to the pointer
+            g.audio?.brush('move', { type: g.brush, len: c.len, speed: this.fast }); }
         } else if (m === 'erase') { this.w.x = q.x; this.w.y = q.y; if (s.trails.wipe(q.x, q.y, 1.1, q.zone)) g.audio?.ui('tap'); }
         else {
           const l = this.pts[this.pts.length - 1]; if (Math.hypot(q.x - l[0], q.y - l[1]) > .3) this.pts.push([q.x, q.y]); let len = 0; for (let i = 1; i < this.pts.length; i++) len += Math.hypot(this.pts[i][0] - this.pts[i - 1][0], this.pts[i][1] - this.pts[i - 1][1]);

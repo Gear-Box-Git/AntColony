@@ -11,7 +11,7 @@ export class Trails {
   }
   // ---- painting ----
   begin(type, zone, x, y) {
-    const s = (this.stroke = { type, zone, last: null, recent: [], px: x, py: y, first: null, made: 0, len: 0, rooted: false, extends: null });
+    const s = (this.stroke = { type, zone, last: null, recent: [], px: x, py: y, hx: x, hy: y, first: null, made: 0, len: 0, rooted: false, extends: null, mine: [], cost: 0 });
     if (zone === 0) {
       const g = this.sim.map.doorG;
       if (Math.hypot(x, y - g) < 2.6) { x = 0; y = g; s.px = x; s.py = y; }
@@ -20,7 +20,7 @@ export class Trails {
     return s;
   }
   extend(x, y) {
-    const s = this.stroke; if (!s) return 'none';
+    const s = this.stroke; if (!s) return 'none'; s.hx = x; s.hy = y;   // where the brush is, ahead of the last node (for drawing)
     let d = Math.hypot(x - s.px, y - s.py), res = 'ok';
     while (d >= NODE_GAP) {
       const t = NODE_GAP / d; s.px += (x - s.px) * t; s.py += (y - s.py) * t;
@@ -31,6 +31,11 @@ export class Trails {
   }
   end() {
     const s = this.stroke; if (!s) return null;
+    // a stroke let go beside the door runs on to it, and one let go between two nodes gets its last bit
+    if (s.last && s.zone === 0 && s.type !== KEEP && s.len > 2.4) {
+      const g = this.sim.map.doorG, d = Math.hypot(s.hx - s.px, s.hy - s.py);
+      if (!s.last.door && Math.hypot(s.last.x, s.last.y - g) < 2.6) this.extend(0, g); else if (d > .3) this.place(s.hx, s.hy);
+    }
     this.stroke = null;
     const l = s.last;
     if (l && s.zone === 0 && s.type !== KEEP) {
@@ -45,6 +50,11 @@ export class Trails {
     }
     this.ver++; this.route();
     return s;
+  }
+  /** Take back the stroke that is being painted, scent and all. */
+  undo() {
+    const s = this.stroke; if (!s) return; this.stroke = null; for (const i of s.mine) { const n = this.nodes.get(i); if (n) this.remove(n); }
+    this.sim.scent = Math.min(this.sim.scentMax, this.sim.scent + s.cost); this.ver++; this.route();
   }
   near(type, zone, x, y, r, skip) {
     let best = null, bd = r * r;
@@ -69,7 +79,7 @@ export class Trails {
     } else {
       if (sim.scent < cost) return false;
       sim.scent -= cost; s.made++;
-      n = { id: this.nextId++, t: s.type, z: s.zone, x, y, s: .78, l: [], d: 1e9, p: 0, m: 0, fresh: 1 };
+      s.mine.push(this.nextId); s.cost += cost; n = { id: this.nextId++, t: s.type, z: s.zone, x, y, s: .78, l: [], d: 1e9, p: 0, m: 0, fresh: 1 };
       if (s.zone === 0 && s.type !== KEEP && Math.hypot(x, y - sim.map.doorG) < 1.2) n.door = 1;
       this.nodes.set(n.id, n);
       if (s.last) this.link(s.last, n);
