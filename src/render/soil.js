@@ -123,7 +123,7 @@ export class Soil {
     const n = NW * NH; this.tgt = new Float32Array(n).fill(-FAR); this.cur = new Float32Array(n).fill(-FAR); this.seen = new Uint8Array(n);
     this.plan = new Uint8Array(n); this.planCur = new Float32Array(n);
     this.buf = new Uint16Array(n * 4); this.tex = new THREE.DataTexture(this.buf, NW, NH, THREE.RGBAFormat, THREE.HalfFloatType);
-    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.live = false; this.tex.onUpdate = () => { this.live = true; };
+    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter; this.live = false; this.full = false; this.tex.onUpdate = () => { this.live = true; this.full = false; };
     this.wa = new Float32Array(n); this.wb = new Float32Array(n);
     this.act = []; this.rects = [];
     // slow, soft map of glow colours on the coarse grid
@@ -286,14 +286,15 @@ export class Soil {
     this.act.push([a, b, c, d]);
   }
   /** Ease the drawn field towards the measured one and send the changed rows to the card. */
-  flow(dt, now) { if (!this.act.length) return; if (!this.live) this.tex.clearUpdateRanges(); for (let i = this.act.length - 1; i >= 0; i--) if (this.ease(this.act[i], dt, now)) this.act.splice(i, 1); this.tex.needsUpdate = true; }
+  flow(dt, now) { if (!this.act.length) return; // a whole-picture upload may wait for many frames while the camera looks away: no part may replace it
+    if (this.tex.updateRanges.length > 3000) this.full = true; if (!this.live || this.full) this.tex.clearUpdateRanges(); for (let i = this.act.length - 1; i >= 0; i--) if (this.ease(this.act[i], dt, now)) this.act.splice(i, 1); this.tex.needsUpdate = true; }
   ease(q, dt, now) {
     const k0 = now ? 1 : 1 - Math.exp(-dt * 11), { tgt, cur, plan, planCur, buf } = this; let max = 0; const D = this.nest.D, wet = this.wet;
     for (let j = q[1]; j <= q[3]; j++) for (let k = j * NW + q[0], e = j * NW + q[2]; k <= e; k++) {
       const a = tgt[k] - cur[k], b = plan[k] * (1 - D[k]) - planCur[k]; if (a > max) max = a; else if (-a > max) max = -a; if (b * .5 > max) max = b * .5; else if (-b * .5 > max) max = -b * .5;
       cur[k] += a * k0; planCur[k] += b * k0; buf[k * 4] = half(cur[k]); buf[k * 4 + 1] = half(planCur[k]);
     }
-    const t = this.tex; if (this.live) for (let j = q[1]; j <= q[3]; j++) t.addUpdateRange((j * NW + q[0]) * 4, (q[2] - q[0] + 1) * 4);
+    const t = this.tex; if (this.live && !this.full) for (let j = q[1]; j <= q[3]; j++) t.addUpdateRange((j * NW + q[0]) * 4, (q[2] - q[0] + 1) * 4);
     return max < .004 || now;
   }
   /** Count dug cells and rival tint per coarse cell, only where something changed. */
@@ -532,7 +533,7 @@ export class Soil {
           let r = 0; for (let v = Math.max(0, j - 1); v <= Math.min(CH - 1, j + 1) && !r; v++) for (let h = Math.max(0, i - 1); h <= Math.min(CW - 1, i + 1); h++) if (f[v * CW + h] !== INF) { r = o; break; }
           if (b[(j * 4 * NW + i * 4) * 4 + 2] === r) continue; ch = true; for (let v = 0; v < 4; v++) for (let h = 0; h < 4; h++) b[((j * 4 + v) * NW + i * 4 + h) * 4 + 2] = r;
         }
-        if (ch) { this.tex.clearUpdateRanges(); this.tex.needsUpdate = true; this.fullUp = true; }
+        if (ch) { this.tex.clearUpdateRanges(); this.tex.needsUpdate = true; this.full = true; }
       }
       const j = clamp(Math.floor((u.value - .1 - this.y0) / CELL), 0, NH - 1); let x = -1; for (let i = NW - 1; i > 0; i--) if (n.D[j * NW + i] && this.buf[(j * NW + i) * 4 + 2]) { x = i; break; }
       if (x > 0) { const X = n.fx(x) + .55; this.level = this.level || [0, 0]; this.level[0] = this.levelled ? this.level[0] + (X - this.level[0]) * Math.min(1, dt * 3) : X; this.level[1] = u.value; this.levelled = true; }
@@ -567,7 +568,7 @@ export class Soil {
   update(sim, view, dt) {
     const n = sim.nest, u = this.un, first = !this.live; u.uTime.value = view.time % 1000; u.uNight.value = view.night; u.uStorm.value = view.storm; u.uSpoil.value += (sim.spoil - u.uSpoil.value) * Math.min(1, dt * 2 + (first ? 1 : 0));
     let busy = false; if (n !== this.nest) { this.read(n, true); this.planSig = -1; } else if (n.dirty) { this.read(n); busy = true; }
-    this.readPlans(n); this.flow(dt, first); if (this.fullUp) { this.tex.clearUpdateRanges(); this.fullUp = false; }
+    this.readPlans(n); this.flow(dt, first);
     this.glowT -= dt; let rs = n.rooms.length; for (const r of n.rooms) rs = (rs * 31 + r.id) % 1e6; if (rs !== this.glowSig) { this.glowSig = rs; this.glowDirty = true; }
     if (this.glowDirty && this.glowT <= 0 && !busy) {   // new light can wait for the next picture when this one already had digging to show
       this.glowDirty = false; this.glowT = .35; this.glow(); }

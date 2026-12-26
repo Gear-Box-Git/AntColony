@@ -152,6 +152,13 @@ function nestMove(s, a) {
   return false;
 }
 
+const WAY = [0, 0, 0];
+/** Is there an open way through the nest from this ant to a scent node? */
+function canReach(s, a, n) {
+  const nest = s.nest, [x, y] = nest.snap(n.x, n.y), room = nest.roomAt(x, y);
+  nest.flow(room ? nest.roomField(room, s.t) : nest.pointField(x, y, s.t), a.x, a.y, WAY); return WAY[2] < INF;
+}
+
 export function guardThink(s, a, dt) {
   const tr = s.trails; let foe = a.flip ? null : s.threats.foeNear(a, 5.5);
   if (foe) {
@@ -176,7 +183,8 @@ export function guardThink(s, a, dt) {
       let best = null, bw = 0;
       for (const r of tr.rallies) {
         const n = tr.nodes.get(r.id); if (!n || n.s < FAINT) continue;
-        if (n.z === 0 && (n.d > 1e8 || n.m < FAINT || s.shutIn)) continue;
+        if (n.z === 0 && (n.d > 1e8 || n.m < FAINT || s.shutIn || s.recall || s.plug.want)) continue;
+        if (n.z === 1 && !canReach(s, a, n)) continue; // the tunnel to it was sealed or filled in
         const k = s.cnt.rally.get(r.id) || 0, want = 4 + Math.round(30 * (n.z === 0 ? n.m : n.s));
         const w = (want - k) / want; if (w > bw) { bw = w; best = n; }
       }
@@ -192,7 +200,7 @@ export function guardThink(s, a, dt) {
     case 'hold': {
       if ((a.tm -= dt) < 0) { // nothing going on here and another call is much shorter of guards: answer that one
         a.tm = s.rng.range(1.2, 2.4); const need = (id, n) => 1 - (s.cnt.rally.get(id) || 0) / (4 + Math.round(30 * (n.z === 0 ? n.m : n.s))), mine = need(R.id, R);
-        if (!s.threats.bigNear(R.x, R.y, 9)) for (const r of tr.rallies) { const n = tr.nodes.get(r.id); if (n && r.id !== R.id && !(n.z === 0 && (n.d > 1e8 || s.shutIn)) && need(r.id, n) > mine + .4) { s.cnt.rally.set(R.id, s.cnt.rally.get(R.id) - 1); a.rally = 0; a.st = a.zone === 0 ? 'home' : 'idle'; a.path = null; a.tm = .1; return; } }
+        if (!s.threats.bigNear(R.x, R.y, 9)) for (const r of tr.rallies) { const n = tr.nodes.get(r.id); if (n && r.id !== R.id && !(n.z === 0 && (n.d > 1e8 || s.shutIn || s.recall || (s.plug.want && a.zone === 1))) && need(r.id, n) > mine + .4) { s.cnt.rally.set(R.id, s.cnt.rally.get(R.id) - 1); a.rally = 0; a.st = a.zone === 0 ? 'home' : 'idle'; a.path = null; a.tm = .1; return; } }
       }
       if (R.z === 1) {
         if (a.zone === 0) { s.goHome(a, dt); return; }
