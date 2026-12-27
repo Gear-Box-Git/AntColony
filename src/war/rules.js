@@ -1,12 +1,9 @@
 // The rules of the long war. No drawing in here, so whole wars can be played in seconds to test them.
 // All state that must survive a save is in `this.S`, which is plain JSON. Everything else is worked out again each step.
 import { GATHER, GUARD, KEEP, NONE, PATCH, NP, NR, PLACES, ROOMS, EDGE, DOOR, POST, LARDER, NURSERY, QUEEN, floorOf, room, isRoom, patchOf, roomOf, patchId, ekey } from './places.js';
+import { LEVELS } from './levels.js';
 
-export const LEVELS = {
-  gentle: { name: 'Gentle', text: 'Rivals grow slowly and leave you alone at first.', think: 6, grow: .55, most: .62, peace: 300, spite: .4 },
-  normal: { name: 'Normal', text: 'A fair fight. Leave some guards at home.', think: 4.5, grow: .68, most: .75, peace: 240, spite: .6 },
-  wild: { name: 'Wild', text: 'They grow as fast as you do, and they do not wait.', think: 3.6, grow: .85, most: .9, peace: 150, spite: .8 },
-};
+export { LEVELS };
 export const PAINT = [7, 9, 18, 8];                 // scent for one step of a trail, one wall, one place kept shut
 const FADE = [70, 55], RIVAL_SHARE = [.4, .44, .4, .38], HP = [2, 6], BITE = [.7, 2], FAINT = .06, HAUL = 2, EGG = 1.2;
 const MILD = .28, MILD_MOST = .6;                    // scent laid by scouts: how it starts, and how strong walking can make it
@@ -24,7 +21,7 @@ export class War {
     for (const [n, k, hp] of [['Sandpit', 'beetle', 46], ['Herb pots', 'beetle', 46], ['Bins', 'beetle', 60], ['Log pile', 'beetle', 46], ['Bathroom', 'beetle', 60], ['Bedroom', 'beetle', 60]]) { const p = patchId(n); S.wild[p] = { id: S.id++, k, hp, max: hp, x: PATCH[p].x, y: PATCH[p].y, h: 0, cd: 0, bite: 0, v: 0 }; }
     this.count(); this.routes();
   }
-  static load(o) { const w = Object.create(War.prototype); w.S = o; w.boot(); w.count(); w.routes(); return w; }
+  static load(o) { const w = Object.create(War.prototype); w.S = { look: [0, 0, 0, 0], aim: [0, 0, 0, 0], ...o }; w.boot(); w.count(); w.routes(); return w; }
   boot() { this.events = []; this.home = [[], [], [], []]; this.tick = 0; this.n = new Int16Array(PLACES * 8); this.based = new Int16Array(PLACES * 8); this.at = Array.from({ length: PLACES }, () => []); this.out = {}; }
   save() { return JSON.stringify(this.S, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1000) / 1000 : v)); }
   get t() { return this.S.t; }

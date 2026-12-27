@@ -56,7 +56,7 @@ export class Stage {
   revive() { this.simpleShadows(); this.gl = this.ask = null; this.tq = undefined; this.gpu = 0; this.old = null; }
   simpleShadows() {
     const m = this.renderer.shadowMap, draw = m.render; m.render = (lights, scene, cam) => {
-      const L = scene === this.scene ? this.casters : []; for (const o of L) { const q = o.mesh; o.full = q.geometry; o.n = q.count; q.geometry = o.geo; if (o.part < 1) q.count = Math.ceil(o.n * o.part); }
+      const L = scene.userData.casters || (scene === this.scene ? this.casters : []); for (const o of L) { const q = o.mesh; o.full = q.geometry; o.n = q.count; q.geometry = o.geo; if (o.part < 1) q.count = Math.ceil(o.n * o.part); }
       draw.call(m, lights, scene, cam); for (const o of L) { o.mesh.geometry = o.full; o.mesh.count = o.n; }
     };
   }

@@ -158,13 +158,15 @@ const CSS = `
 #acui input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:46u;background:none;margin:0;cursor:pointer;pointer-events:auto;--p:50%}#acui input[type=range]::-webkit-slider-runnable-track{height:12u;border-radius:9u;background:linear-gradient(90deg,#35cdbb var(--p),#e4d6cf var(--p))}#acui input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:32u;height:32u;margin-top:-10u;border-radius:50%;background:#fff;border:5u solid #3b1024}
 #acui input[type=range]::-moz-range-track{height:12u;border-radius:9u;background:linear-gradient(90deg,#35cdbb var(--p),#e4d6cf var(--p))}#acui input[type=range]::-moz-range-thumb{width:22u;height:22u;border-radius:50%;background:#fff;border:5u solid #3b1024}
 #acui .sw{width:84u;height:46u;border-radius:23u;background:#d9c6bb;position:relative;justify-self:start;transition:background .15s}#acui .sw:after{content:'';position:absolute;left:5u;top:5u;width:36u;height:36u;border-radius:50%;background:#fff;box-shadow:0 2u 4u rgba(40,8,24,.3);transition:transform .15s}#acui .sw[aria-checked=true]{background:#35cdbb}#acui .sw[aria-checked=true]:after{transform:translateX(38u)}
+#acui .warsheet .note{display:flex;gap:10u;align-items:center;font-size:15.500u;font-weight:500;background:#f9e6d5;border-radius:18u;padding:12u 16u;margin-bottom:16u}#acui .warsheet .note .ic{font-size:26u}#acui .warsheet .stackb{margin-top:16u}
 #acui .how{width:760u}#acui .how svg.art{width:100%;aspect-ratio:5/2;display:block;border-radius:24u;margin-bottom:16u}#acui .how h3{font-size:26u;margin-bottom:6u}#acui .how .tx{font-size:18u;font-weight:500;line-height:1.48;min-height:5.900em}#acui .how .nav{display:flex;align-items:center;justify-content:space-between;gap:10u;margin-top:12u}#acui .how .dd{display:flex;gap:9u}#acui .how .dd i{width:12u;height:12u;border-radius:50%;background:var(--track)}#acui .how .dd i.c{background:#3b1024}
 #acui.short .how svg.art{aspect-ratio:7/2;object-fit:cover;margin-bottom:8u}#acui.short .how .tx{min-height:4.500em;font-size:16u}
 #acui .two{display:grid;grid-template-columns:1fr 1fr;gap:12u}#acui .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (prefers-reduced-motion:reduce){#acui *,#acui{animation-duration:.01s!important;animation-iteration-count:1!important;transition-duration:.01s!important}#acui .glow,#acui .brush .bs button.glow span{box-shadow:0 0 0 7u #ffcf1f}}
 `;
+export const units = (css) => css.replace(/(-?\d*\.?\d+)u\b/g, 'calc(var(--k)*$1px)');
 export function installStyle() {
   if (document.getElementById('acui-css')) return;
   const s = document.createElement('style'); s.id = 'acui-css';
-  s.textContent = CSS.replace(/(-?\d*\.?\d+)u\b/g, 'calc(var(--k)*$1px)'); document.head.appendChild(s);
+  s.textContent = units(CSS); document.head.appendChild(s);
 }

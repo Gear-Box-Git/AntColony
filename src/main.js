@@ -26,7 +26,7 @@ class Game {
     this.audio = null; try { this.audio = new AudioKit({ music: this.settings.music, sfx: this.settings.effects }); } catch (e) { console.warn('No sound', e); }
     this.ui = new UI(this.uiRoot, this); this.input = new Input(this, this.canvas);
     this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost3d(); }); this.canvas.addEventListener('webglcontextrestored', () => this.back3d());
-    addEventListener('resize', () => { this.stage.resize(); this.show?.resize(innerWidth, innerHeight); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveNow(); this.audio?.suspend(); } else if (this.woke) this.audio?.resume(); }); addEventListener('pagehide', () => this.saveNow()); addEventListener('pointerdown', () => this.wake(), true); addEventListener('keydown', () => this.wake(), true);
+    addEventListener('resize', () => { this.stage.resize(); this.show?.resize(innerWidth, innerHeight); this.war?.resize(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { this.saveNow(); this.audio?.suspend(); } else if (this.woke) this.audio?.resume(); }); addEventListener('pagehide', () => this.saveNow()); addEventListener('pointerdown', () => this.wake(), true); addEventListener('keydown', () => this.wake(), true);
   }
   async boot() {
     if (!MANUAL) await this.curtain.show('Ant Colony', 'Growing the garden'); const [ms] = await Promise.all([MANUAL ? 0 : screenRate(), Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))])]); if (ms > 3 && ms < 60) this.stage.gov.setRefresh(ms); await this.titleScene(); this.t0 = performance.now(); if (!MANUAL) requestAnimationFrame(this.frame); window.__ready = true;
@@ -38,7 +38,7 @@ class Game {
   async lift(build, title, text) {
     const n = this.raised = (this.raised || 0) + 1, st = this.stage; st.ready = false; this.lighter = false;
     try {
-      await this.curtain.show(title, text); if (n !== this.raised) return; build(); await st.warm(this.show && (this.show.winter || this.show.dusk)); if (n !== this.raised || this.dark) return;
+      await this.curtain.show(title, text); if (n !== this.raised) return; build(); await st.warm(this.war ? this.war.warm : this.show && (this.show.winter || this.show.dusk)); if (n !== this.raised || this.dark) return;
       st.ready = true; this.tick(0); await paint(); if (n !== this.raised || this.dark) return; this.t0 = performance.now(); st.gov.pause(2500); this.curtain.hide();
     } catch (e) { console.error(e); if (n !== this.raised || this.dark) return; if (this.state === 'title') { this.curtain.show('That did not work', 'The garden could not be drawn.', ['Try again', () => location.reload()]); return; } this.state = 'title'; this.sim = null; await this.titleScene(); this.ui.toast('That garden could not be opened', 'bad'); }
   }
@@ -48,20 +48,33 @@ class Game {
     this.darkT = setTimeout(() => { if (this.dark) this.curtain.show('The picture is gone', 'The graphics card has not come back. Your colony is safe, start again to carry on.', ['Start again', () => location.reload()]); }, 6000);
   }
   back3d() {
-    clearTimeout(this.darkT); this.dark = false; const st = this.stage; st.revive(); if (this.woke) this.audio?.resume(); if (this.state === 'flight' && this.show && this.sim) { const lost = this.show.lost; this.show.dispose(); this.show = null; this.beginFlight(lost); } else this.raise(() => st.load(st.sim, true), 'One moment', 'Painting the garden again');
+    clearTimeout(this.darkT); this.dark = false; const st = this.stage; st.revive(); if (this.woke) this.audio?.resume(); if (this.state === 'flight' && this.show && this.sim) { const lost = this.show.lost; this.show.dispose(); this.show = null; this.beginFlight(lost); } else this.raise(() => (this.war ? this.war.rebuild() : st.load(st.sim, true)), 'One moment', 'Painting the garden again');
   }
 
   // ---- states ----
   async titleScene(quiet) {
-    const o = (this.titleSave ||= (await import('./title-colony.json')).default), s = Sim.load(structuredClone(o)); this.state = 'title'; this.demo = s; this.demoBot = new Bot(s, 1); this.sim = null; this.speed = 1; const build = () => { this.stage.load(s); this.stage.rig.jump(3, 1.5, 27); }; if (quiet) build(); else await this.raise(build, 'Ant Colony', 'Growing the garden');
+    const o = (this.titleSave ||= (await import('./title-colony.json')).default), s = Sim.load(structuredClone(o)); this.war?.dispose(); this.war = null; this.state = 'title'; this.demo = s; this.demoBot = new Bot(s, 1); this.sim = null; this.speed = 1; const build = () => { this.stage.load(s); this.stage.rig.jump(3, 1.5, 27); }; if (quiet) build(); else await this.raise(build, 'Ant Colony', 'Growing the garden');
   }
   startGame({ map = 'lawn', level = 'normal', skills, tutorial, bonus = 0 } = {}) {
     this.closeShow(); if (tutorial) this.ui.tut.arm = true; const s = new Sim({ map, level, skills: skills || this.profile.skills, bonus, seed: (Math.random() * 1e9) | 0 }); this.enter(s); this.saveNow();
   }
   enter(s) { this.sim = s; this.demo = null; this.state = 'play'; this.speed = 1; this.brush = 0; this.endT = 0; const day = s.day > 1 ? `Year ${s.year}, day ${s.day}` : 'A new year begins'; return this.raise(() => { this.stage.load(s); s.findOptions(); this.home(true); }, s.map.name, day); }
   continueGame() { const o = load('save', null); if (!o) { this.ui.toast('That save could not be opened', 'bad'); return false; } try { this.enter(Sim.load(o)); if (this.sim.phase !== 'play') this.endT = .5; return true; } catch (e) { console.error(e); this.ui.toast('That save could not be opened', 'bad'); return false; } }
+  // ---- the long war ----
+  hasWar() { const o = load('warmeta', null); return o && localStorage.getItem(KEY + 'war') ? o : null; }
+  dropWar() { store('war', null); store('warmeta', null); }
+  /** Start a new war, or go on with the one that was saved. Its code is only fetched when somebody plays it. */
+  async startWar({ level = 'normal', resume = false } = {}) {
+    if (this.calling) return false; this.calling = true;
+    try {
+      const { WarGame, War } = await import('./war/war.js'), old = resume ? load('war', null) : null; if (resume && !old) { this.ui.toast('That war could not be opened', 'bad'); return false; }
+      const w = old ? War.load(old) : new War({ level, skills: this.profile.skills, seed: (Math.random() * 1e9) | 0 }); this.closeShow(); this.war?.dispose(); this.sim = this.demo = null; this.speed = 1; this.brush = 0; this.war = new WarGame(this, w); this.state = 'war';
+      await this.raise(() => this.war.build(), 'The long war', old ? 'Your ants have held their ground' : 'Four colonies, one house, one yard'); if (!old) this.saveNow(); return true;
+    } catch (e) { console.error(e); this.ui.toast('That war could not be opened', 'bad'); if (this.state === 'war' || !(this.sim || this.demo)) await this.titleScene(); return false; } finally { this.calling = false; }
+  }
+  saveWar(w) { const ok = storeText('war', w.save()); if (ok) store('warmeta', { level: w.S.level, land: w.land[0], min: Math.floor(w.S.t / 60) }); return ok; }
   hasSave() { const o = load('meta', null); return o && localStorage.getItem(KEY + 'save') ? o : null; }
-  saveNow() { const s = this.sim; if (!s || this.state !== 'play' || this.input?.mode === 'paint') return false; const ok = storeText('save', s.save(true)); if (!ok && !this.full) { this.full = true; this.ui.toast('This game cannot be saved here. There is no room, or saving is turned off', 'bad'); } else if (ok) this.full = false; if (ok) store('meta', { map: s.map.id, day: s.day, ants: s.workers, year: s.year }); return ok; }
+  saveNow() { if (this.state === 'war') return this.war ? this.war.save() : false; const s = this.sim; if (!s || this.state !== 'play' || this.input?.mode === 'paint') return false; const ok = storeText('save', s.save(true)); if (!ok && !this.full) { this.full = true; this.ui.toast('This game cannot be saved here. There is no room, or saving is turned off', 'bad'); } else if (ok) this.full = false; if (ok) store('meta', { map: s.map.id, day: s.day, ants: s.workers, year: s.year }); return ok; }
   toTitle() { this.saveNow(); this.closeShow(); this.titleScene(); }
   retry() { const s = this.sim; this.startGame({ map: s ? s.map.id : 'lawn', level: s ? s.level : 'normal' }); }
   beginFlight(lost) {
@@ -81,9 +94,9 @@ class Game {
   togglePause() { this.setSpeed(this.speed ? 0 : this.last || 1); }
   flyTo(at) { this.stage.rig.flyTo(at, (at.zone === 0 ? 24 : 19) * (innerWidth < innerHeight ? 1.32 : 1)); }
   home(now) { const r = this.stage.rig, u = this.sim && this.sim.map.up, t = u ? 1.4 : .5, d = u ? 32 : 27; if (now) r.jump(0, t, d); else { r.tx = 0; r.tt = t; r.td = d; } }
-  saveSettings() { store('settings', this.settings); this.audio?.setVolumes(this.settings.music, this.settings.effects); if (this.settings.quality !== this.q0) { this.q0 = this.settings.quality; const x = this.settings; delete x.tier; store('settings', x); this.raise(() => { this.stage.setQuality(this.q0); this.stage.resize(); }, 'One moment', 'Painting the garden again'); } this.ui?.layout(); }
+  saveSettings() { store('settings', this.settings); this.audio?.setVolumes(this.settings.music, this.settings.effects); if (this.settings.quality !== this.q0) { this.q0 = this.settings.quality; const x = this.settings; delete x.tier; store('settings', x); this.raise(() => { if (this.war) this.stage.sim = null; this.stage.setQuality(this.q0); this.stage.resize(); this.war?.rebuild(); }, 'One moment', 'Painting the garden again'); } this.ui?.layout(); }
   saveProfile() { store('profile', this.profile); }
-  resetProgress() { for (const k of ['save', 'meta', 'profile']) store(k, null); this.profile = freshProfile(); }
+  resetProgress() { for (const k of ['save', 'meta', 'profile', 'war', 'warmeta']) store(k, null); this.profile = freshProfile(); }
   togglePlug() { return this.sim.togglePlug(); }
   sealGap(g) { g.want = true; }
   cancelSite(id) { this.sim.cancelSite(id); }
@@ -91,8 +104,9 @@ class Game {
   quit() { this.saveNow(); window.desktop?.quit(); }
 
   // ---- the loop ----
-  frame = (t) => { requestAnimationFrame(this.frame); const raw = t - this.t0; this.t0 = t; if (!this.stage.ready) return; if (this.lighter && !this.input.mode && this.state !== 'flight') { this.settings.tierAt = Date.now(); store('settings', this.settings); this.raise(() => { this.stage.load(this.stage.sim, true); this.stage.resize(); }, 'One moment', 'Making the picture lighter so the game runs smoothly'); return; } this.tick(Math.min(.1, Math.max(0, raw / 1000))); if (!document.hidden && this.state !== 'flight') this.stage.govern(raw); };
+  frame = (t) => { requestAnimationFrame(this.frame); const raw = t - this.t0; this.t0 = t; if (!this.stage.ready) return; if (this.lighter && !this.input.mode && !this.war?.mode && this.state !== 'flight') { this.settings.tierAt = Date.now(); store('settings', this.settings); this.raise(() => { if (this.war) this.war.rebuild(); else this.stage.load(this.stage.sim, true); this.stage.resize(); }, 'One moment', 'Making the picture lighter so the game runs smoothly'); return; } this.tick(Math.min(.1, Math.max(0, raw / 1000))); if (!document.hidden && this.state !== 'flight') this.stage.govern(raw); };
   tick(dt) {
+    if (this.state === 'war') { this.war?.tick(dt); return; }
     const s = this.sim || this.demo, playing = this.state === 'play'; if (!s) return;
     this.input.update(dt);
     if (this.state === 'title' && this.demo) { this.demoBot.step(dt); s.update(dt); if (s.phase !== 'play' || s.day > 26) { this.titleScene(true); return; } const r = this.stage.rig, k = performance.now() / 1000; r.tx = 3 + Math.sin(k * .05) * 6; r.tt = 1.5 + Math.sin(k * .037 + 1) * 5; r.td = 27 + Math.sin(k * .06) * 4; }

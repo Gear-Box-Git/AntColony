@@ -26,12 +26,12 @@ class Rec {
 
 export class Ants {
   constructor(ctx) {
-    this.ctx = ctx; this.recs = new Map(); this.frame = 0; this.t0 = -1; this.t1 = -1; this.pt = -1; this.rafts = []; this.group = new THREE.Group(); ctx.scene.add(this.group);
+    this.ctx = ctx; this.recs = new Map(); this.frame = 0; this.t0 = -1; this.t1 = -1; this.pt = -1; this.rafts = []; const cap = ctx.many || MAX; this.group = new THREE.Group(); ctx.scene.add(this.group);
     const mat = (this.mat = antMaterial(RIG.worker)), qmat = (this.qmat = antMaterial(RIG.queen)), wmat = (this.wmat = antMaterial(RIG.worker, { wings: true }));
     const mk = (g, m, cap, name, o) => { const b = new Batch(g, m, cap, { name, ...o }); this.group.add(b.mesh); return b; };
     const cast = (b, g) => ctx.stage?.casts?.(b.mesh, b.shade(g)), sg = (this.sg = buildAntGeometry('worker', ctx.quality === 'low' ? 'blob' : 'shadow'));   // nobody can tell from a shadow how round an ant is
-    this.body = ['high', 'mid', 'low', 'tiny'].map((d) => mk(buildAntGeometry('worker', d), mat, MAX, 'ants-' + d)); for (const b of this.body) cast(b, sg);
-    this.hats = HAT_KEYS.map((k) => ['high', 'mid', 'low'].map((d) => mk(hatGeometry(k, d), mat, k === 'crown' ? 24 : MAX, k + d))); for (const h of this.hats) { cast(h[0], h[2].src); cast(h[1], h[2].src); }
+    this.body = ['high', 'mid', 'low', 'tiny'].map((d) => mk(buildAntGeometry('worker', d), mat, cap, 'ants-' + d)); for (const b of this.body) cast(b, sg);
+    this.hats = HAT_KEYS.map((k) => ['high', 'mid', 'low'].map((d) => mk(hatGeometry(k, d), mat, k === 'crown' ? 24 : cap, k + d))); for (const h of this.hats) { cast(h[0], h[2].src); cast(h[1], h[2].src); }
     this.items = LOOKS.map((l) => ['high', 'low'].map((d) => mk(jawItem(l, d), mat, 200, 'item' + l + d))); for (const i of this.items) cast(i[0], i[1].src);
     this.wings = mk(wingGeometry(), wmat, 24, 'wings', { shadow: false });
     this.queenB = mk(buildAntGeometry('queen', 'high'), qmat, 1, 'queen'); const cg = hatGeometry('crown'); cg.translate(0, .1, 0); this.queenC = mk(cg, qmat, 1, 'queencrown'); this.qg = buildAntGeometry('queen', 'low'); cast(this.queenB, this.qg);
@@ -80,7 +80,7 @@ export class Ants {
     r.lookT -= rt; if (r.lookT < 0) { r.lookT = .8 + Math.random() * 2.4; const idle = r.amt < .15; r.lookTo = idle ? (Math.random() - .5) * 1.1 : (Math.random() - .5) * .2; r.nodTo = idle ? (Math.random() - .35) * .3 : 0; if (a.perk > 0) r.nodTo = .3; }
     r.look += (r.lookTo - r.look) * min(1, rt * 7); r.nod += (r.nodTo + (a.face > 0 ? .12 * sin(this.view.time * 13) : 0) - r.nod) * min(1, rt * 8);
     // hats: pop off when she starts changing jobs, pop on when she has decided
-    const hat = rival >= 0 || a.st === 'swap' ? -1 : job;
+    const hat = rival >= 0 ? a.hat ?? -1 : a.st === 'swap' ? -1 : job;   // rivals go bareheaded, except in the long war
     if (hat !== r.hat) { r.hatT += rt * 3.2; if (r.hatT >= 1 || r.hat < 0) { r.hat = hat; r.hatT = hat < 0 ? 1 : .999; } } else if (r.hatT > 0) r.hatT = max(0, r.hatT - rt * (r.grow < 1 && this.frame < 5 ? 99 : 3)); if (this.frame < 3) { r.hat = hat; r.hatT = 0; }
     // the load stays visible for a moment while it shrinks away
     const it = a.carry ? (a.carry.k === 'brood' ? this.broodLook(a.carry.id) : a.carry.k === 'dew' ? 5 : a.carry.k === 'leaf' ? 6 : a.carry.k === 'grain' ? 8 : a.carry.look || 0) : -1;
@@ -141,7 +141,7 @@ export class Ants {
     r.lookT -= rt; if (r.lookT < 0) { r.lookT = 1.4 + Math.random() * 2.6; r.lookTo = (Math.random() - .62) * .95; r.nodTo = (Math.random() - .5) * .2; } r.look += (r.lookTo - r.look) * min(1, rt * 3.5); r.nod += (r.nodTo - r.nod) * min(1, rt * 3.5); r.jaw += ((q.lay > 0 ? 1 : 0) - r.jaw) * min(1, rt * 5);
     const s = QUEEN_SCALE * (1 - ease(r.dead)); _P.set(q.x, q.y + .1 + sin(t * 1.6) * .012, -1.12); _sp.center.copy(_P); _sp.radius = 3; if (!_fr.intersectsSphere(_sp)) return;
     _q.setFromAxisAngle(U.set(0, 1, 0), -.2); _m.compose(_P, _q, _s.set(s, s, s)); for (let i = 0; i < 16; i++) e[i] = _m.elements[i];
-    a[0] = 0; a[1] = 0; a[2] = r.seed; a[3] = r.jaw * .4; b[0] = 0; b[1] = r.look; b[2] = r.nod; b[3] = max(blinkAt(t * .8, .3), r.jaw * .35, q.hp < q.max * .4 ? .3 : 0); c[3] = 1; d[2] = r.jaw; this.queenB.add(r.pose); this.queenC.add(r.pose);
+    a[0] = 0; a[1] = 0; a[2] = r.seed; a[3] = r.jaw * .4; b[0] = 0; b[1] = r.look; b[2] = r.nod; b[3] = max(blinkAt(t * .8, .3), r.jaw * .35, q.hp < q.max * .4 ? .3 : 0); c[3] = 1; const col = q.rival >= 0 ? RIVAL_COLORS[q.rival] : RED; c[0] = col.r; c[1] = col.g; c[2] = col.b; d[2] = r.jaw; this.queenB.add(r.pose); this.queenC.add(r.pose);
   }
 
   /** Smoothed world position of an ant, for tags that follow her. Returns null if she is not known. */
