@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { colony, run, until, paint, door, count, meal, trailTo, GATHER, GUARD, KEEP, Sim, DAY } from './helpers.mjs';
+import { MILD, MILD_LAY } from '../src/sim/constants.js';
 
 const out = (s) => count(s, (a) => a.job === 2 && ['out', 'trail', 'reach', 'pick'].includes(a.st));
 const tip = (s) => { run(s, .6); return s.tips.map((t) => t.msg); };
@@ -20,14 +21,14 @@ test('the very first trail brings crumbs home inside 25 seconds', () => {
 test('a good trail carries roughly 30 crumbs a minute at 86 ants', () => {
   const s = colony('lawn', { jobs: [14, 6, 48, 18] }); meal(s, -8, 15, 400); trailTo(s, GATHER, -8, 15); run(s, 20);
   const b = s.stats.brought; run(s, 60); const rate = s.stats.brought - b;
-  assert.ok(rate >= 24 && rate <= 50, `rate ${rate}`);
+  assert.ok(rate >= 24 && rate <= 56, `rate ${rate}`);
 });
 
 test('busy trails keep themselves up, quiet ones fade in about a minute', () => {
   const s = colony('lawn', { jobs: [10, 6, 44, 6] }); meal(s, -8, 14, 900); s.addSource('crumbs', 12, 16, 1);
   trailTo(s, GATHER, -8, 14); run(s, 100); assert.ok(s.options.some((o) => o.s.x === -8 && o.m > .3), 'the busy one is still strong');
   const q = colony(); q.sources = []; paint(q, GATHER, 0, door(q), [6, 12]);
-  const t = until(q, () => [...q.trails.nodes.values()].every((n) => n.s < .12), 200); assert.ok(t > 45 && t < 90, `quiet for ${t}`);
+  const t = until(q, () => [...q.trails.nodes.values()].every((n) => n.t !== GATHER || n.s < .12), 200); assert.ok(t > 45 && t < 90, `quiet for ${t}`);
 });
 
 test('strokes from the food to the nest work, and so do branches, crossings and joins', () => {
@@ -69,4 +70,30 @@ test('every trail that does not work says why in plain words', () => {
 
 test('a long trail to the cookie leaves clearly less for guards', () => {
   const s = colony(); s.scent = 100; trailTo(s, GATHER, 11, 24); assert.ok(s.scent < 76 && s.scent > 50, `left ${s.scent}`); run(s, DAY); assert.ok(s.scent > 95, 'but a day brings it back');
+});
+
+const mild = (s) => [...s.trails.nodes.values()].filter((n) => n.t === MILD), marked = (s, src) => s.options.find((o) => o.mild && o.src === src.id);
+test('gatherers with nothing to do search by themselves and leave a mild scent', () => {
+  const s = colony(); s.sources = []; run(s, 12);
+  assert.ok(count(s, (a) => a.st === 'scout' && a.zone === 0) >= 6, 'several are out looking'); assert.ok(count(s, (a) => a.job === 2 && a.st === 'idle') >= 6, 'and some wait at home');
+  assert.ok(mild(s).length > 15); assert.ok(mild(s).every((n) => n.s <= MILD_LAY.seekMax), 'searching alone never makes a real trail'); assert.equal(s.scent, s.scentMax, 'it costs the player nothing');
+});
+test('mild scent builds up while ants use it, stays weaker than paint, and fades when the food is gone', () => {
+  for (const map of ['lawn', 'oak', 'greenhouse', 'house']) {
+    const s = colony(map), f = meal(s, -6, 10, 400); assert.ok(until(s, () => marked(s, f), 25) < 25, `${map}: found without any paint`);
+    const m0 = marked(s, f).m; let top = 0; run(s, 45, () => { const o = marked(s, f); if (o) top = Math.max(top, o.m); });
+    assert.ok(top > m0 + .08, `${map}: from ${m0} to ${top}`); assert.ok(mild(s).every((n) => n.s <= MILD_LAY.max)); assert.ok(s.stats.brought >= 6, `${map}: brought ${s.stats.brought}`);
+    s.sources = []; s.grid = null; s.dailyFood = () => {}; run(s, 75); assert.ok(!mild(s).some((n) => n.s > MILD_LAY.seekMax), `${map}: faded`);
+  }
+});
+test('painted scent goes first: searchers and ants on a mild trail turn to it at once', () => {
+  const s = colony(), a = meal(s, -6, 10, 400), b = s.addSource('crumbs', 9, 15, 400); until(s, () => marked(s, a), 25); run(s, 8);
+  const on = (q) => count(s, (x) => x.src === q.id && x.st !== 'idle'), painted = () => s.options.find((o) => o.src === b.id && !o.mild); for (const n of mild(s)) if (Math.hypot(n.x - 9, n.y - 15) < 4) s.trails.remove(n);
+  trailTo(s, GATHER, 9, 15); run(s, 4); assert.ok(on(b) >= Math.min(12, painted().wants * .7), `${on(b)} answered`); assert.ok(on(b) > on(a) * 1.5, `${on(b)} on the paint, ${on(a)} on the mild scent`);
+  trailTo(s, GATHER, -6, 10); run(s, 1); assert.ok(!marked(s, a), 'paint to the same food replaces the mild scent');
+});
+test('searching ants stay out of keep-out, and stay in at night', () => {
+  let s = colony(); s.sources = []; let near = 9; paint(s, KEEP, 0, [-6, 7], [6, 7]); run(s, 5);
+  run(s, 14, () => { for (const a of s.ants) if (a.zone === 0 && a.st === 'scout' && a.sx !== null) near = Math.min(near, ...s.trails.keeps.map((k) => Math.hypot(a.sx - k.x, a.sy - k.y))); }); assert.ok(near > 1.7, `someone headed within ${near}`);
+  s = colony('lawn', { tod: .7 }); run(s, 5); assert.equal(count(s, (a) => a.st === 'scout'), 0);
 });

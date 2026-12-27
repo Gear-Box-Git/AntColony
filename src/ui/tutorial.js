@@ -8,7 +8,7 @@ import { FAINT, DAY, GATHER } from '../sim/constants.js';
 const NS = 'http://www.w3.org/2000/svg', sv = (c) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('class', c); return p; };
 const food = (s) => s.sources.filter((q) => q.store === 'food' && q.amt > 4).sort((a, b) => (b.first || 0) - (a.first || 0) || Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
 const dewd = (s) => s.sources.filter((q) => q.store === 'dew' && q.amt > 2).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
-const trailTo = (s, k) => s.options.some((o) => o.s.store === k && o.m > FAINT);
+const trailTo = (s, k) => s.options.some((o) => !o.mild && o.s.store === k && o.m > FAINT);
 const curve = (s, o) => { const a = [0, s.map.doorG], n = 22, out = [], dx = o.x - a[0], dy = o.y - a[1], l = Math.hypot(dx, dy) || 1, e = Math.max(.5, (l - o.r * .7) / l), w = s.lawnPath(a[0], a[1], o.x, o.y); if (w && w.length > 1) { const p = [a, ...w]; return p; } for (let i = 0; i <= n; i++) { const t = i / n * e, b = Math.sin(t * Math.PI) * l * .09; out.push([a[0] + dx * t - dy / l * b, a[1] + dy * t + dx / l * b]); } return out; };
 const touch = (u) => u.ptr.kind === 'touch';
 const wrongEnd = (s) => s.tips.some((t) => t.t === GATHER && t.msg === 'Not joined to the nest');
@@ -22,7 +22,7 @@ const STEPS = [
   { id: 'paint', icon: 'arrow', chip: COL.gather, title: 'Paint a yellow trail', brush: 0, fly: (s) => { const f = food(s); return f && { zone: 0, x: f.x * .5, y: f.y * .55 + .5 }; },
     text: (s, u) => u.game.brush !== 0 ? 'Pick <b>Gather</b>, the yellow button at the bottom.' : wrongEnd(s) ? 'Nearly. The trail has to touch the door, or no ant will ever find it. Start on the hole in the mound.' : 'Press on the door of the nest and draw a line to the crumbs, just like the white hand.',
     ghost(s) { const f = food(s); return f && { zone: 0, pts: curve(s, f), color: COL.gather }; }, done: (s) => trailTo(s, 'food') },
-  { id: 'watch', icon: 'ant', title: 'Now let them choose', text: () => 'You cannot order an ant about. They smell the trail and decide. Each one who brings food home makes the trail stronger, so busy trails last and quiet ones fade.',
+  { id: 'watch', icon: 'ant', title: 'Now let them choose', text: () => 'You cannot order an ant about. They smell the trail and decide. Each one who brings food home makes the trail stronger, so busy trails last and quiet ones fade. Ants with nothing to do search by themselves and leave a mild scent, but your trail always comes first.',
     enter(s, u, m) { m.b = s.stats.brought; }, bar: (s, u, m) => (s.stats.brought - m.b) / 3, done: (s, u, m) => s.stats.brought - m.b >= 3 || s.stats.brought > 14 },
   { id: 'dig', icon: 'egg', title: 'Dig a nursery', brush: 2, fly: (s, m) => m.spot && { zone: 1, x: m.spot[0] * (innerWidth < innerHeight ? .92 : .6), y: m.spot[1] },
     enter(s, u, m) { m.spot = null; const n = s.nest, v = s.map.up ? 1 : -1; let b = 1e9; for (let d = 4; d < 13; d += .5) for (let x = -14; x <= 14; x += .5) if (!n.canPlace(x, v * d, 3.7, 1.8)) { const q = Math.abs(d - 5.5) + Math.abs(Math.abs(x) - 8.5) * .6 + (x > 0 ? 1 : 0); if (q < b) { b = q; m.spot = [x, v * d]; } } },

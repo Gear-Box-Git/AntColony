@@ -12,6 +12,9 @@ export const LAWN_X = 30, LAWN_G = 36;
 export const GATHER = 0, GUARD = 1, DIG = 2, KEEP = 3;
 export const SCENTS = ['gather', 'guard', 'dig', 'keep'];
 export const SCENT_COST = [1.15, 1.5, 0.8, 1.3];    // per unit of trail
+// The mild scent gatherers lay by themselves. It is a layer of its own: nobody can paint it, and painted scent always goes first.
+export const MILD = 4;
+export const MILD_LAY = { seek: .1, seekUp: .02, seekMax: .25, load: .3, loadUp: .09, walkUp: .04, max: .55, gap: .9 }; // searching / carrying food home / following it out / the most it can reach
 export const NURSE = 0, DIGGER = 1, FORAGER = 2, SOLDIER = 3, PRINCESS = 4;
 export const JOBS = ['Nurses', 'Diggers', 'Foragers', 'Guards'];
 export const JOB1 = ['Nurse', 'Digger', 'Forager', 'Guard', 'Princess'];

@@ -64,9 +64,10 @@ What the table says honestly:
 - **Trails**: one trail calls for `3 + 15 * strength` ants, counted until they have stored their load. 48 foragers therefore need about three trails, which is what keeps the player painting (3 to 8 strokes a minute).
 - **Scent**: 100 at most, 84 a day, half that when thirsty. A trail costs 1.15 a unit, guards 1.5. A trail to the picnic takes about a third of the bar.
 - **Fading**: about 60 s for a quiet trail. A loaded ant adds .021 to each spot, so around 28 loads a minute keep it up for good.
+- **Mild scent**: up to 60% of gatherers search at once, by day and in dry weather. Searching lays .1 (at most .25), a load carried home .3 and then .09 more each time, walking out .04, at most .55. It fades like a painted trail and calls for `2 + 8 * strength` ants, 6 at most. Four years on each garden at care 1, .5 and 0 gave about the same ants and princesses as before it was added; the tables above are from before.
 - **Digging**: diggers take three bites a trip, so the first nursery is done in about a minute.
 - **Princesses**: from day 38, one at most every 34 s, at most one per 22 workers and 12 in all, four mushrooms each. Colony size decides the count.
-- **Hunger**: an empty larder costs one ant about every 5 s after a grace period, and hungry foragers scout by themselves, so a mistake is not the end.
+- **Hunger**: an empty larder costs one ant about every 5 s after a grace period, and hungry foragers go searching sooner, so a mistake is not the end.
 
 ## Threats: what the right answer does
 

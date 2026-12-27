@@ -55,7 +55,7 @@ test('ants cut off by a filled tunnel dig themselves back in', () => {
 test('idle ants spread out instead of piling up', () => {
   const s = colony('lawn', { jobs: [10, 10, 60, 20] }); s.sources = []; run(s, 45); const idle = s.ants.filter((a) => a.st === 'idle' && a.v === 0); let close = 0;
   for (const a of idle) if (idle.some((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < .08)) close++;
-  assert.ok(idle.length > 50 && close < idle.length * .25, `${close} of ${idle.length} share a spot`);
+  assert.ok(idle.length > 30 && close < idle.length * .25, `${close} of ${idle.length} share a spot`);
 });
 
 test('changing hats never loses food', () => {

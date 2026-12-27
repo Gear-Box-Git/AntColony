@@ -1,10 +1,45 @@
 // How each kind of ant decides what to do. Ants are never ordered: they pick from what they can smell.
-import { DAY, GATHER, FAINT, SOLDIER, PRINCESS, ITEMS } from './constants.js';
+import { DAY, GATHER, MILD, MILD_LAY, FAINT, SOLDIER, PRINCESS, ITEMS } from './constants.js';
 import { INF } from './nest.js';
 
 const rooms = (s, ...k) => s.nest.rooms.filter((r) => k.includes(r.kind) && r.done);
 const POSTS = ['post'], NOPOST = ['queen', 'larder'], W = [0, 0, 0], up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 const LOOK = ['crumb', 'berry', 'seed', 'bee', 'blue'];
+
+const SEEKERS = .6; // the most gatherers out searching at once; the rest wait indoors for a trail
+
+/** Which trail to follow: the painted ones, or the mild ones the ants made. Null when none calls for more ants. */
+function choose(s, mild) {
+  let best = null, bw = 0;
+  for (const o of s.options) {
+    if (o.mild !== mild || o.m < FAINT || !o.need || o.busy >= o.wants) continue;
+    const w = o.need * Math.pow(o.m, 1.3) / (8 + o.d) * (1 - .6 * o.busy / o.wants) * s.rng.range(.6, 1.4);
+    if (w > bw) { bw = w; best = o; }
+  }
+  return best;
+}
+/** Off to look for something, from wherever she is. */
+function seek(s, a) { a.st = 'scout'; a.src = 0; a.mild = false; a.path = null; a.tm = s.rng.range(12, 20); a.sx = null; a.hd = null; a.lay = 0; a.nose = s.rng.range(.1, .5); s.cnt.scout++; }
+/** The next leg of a search: further out, bending a little, never through keep-out. False when there is no way on. */
+function wander(s, a) {
+  if (a.hd == null) a.hd = s.rng.range(.15, Math.PI - .15);
+  for (let k = 0; k < 6; k++) {
+    const h = a.hd + s.rng.range(-.6, .6) * (1 + k * .7), l = s.rng.range(2.5, 4.5), w = s.beside(a.x + Math.cos(h) * l, a.y + Math.sin(h) * l), x = w[0], y = w[1];
+    if (Math.hypot(x - a.x, y - a.y) < 1.5 || y < 1 || s.trails.blocked(x, y, .7) || !s.clear(a.x, a.y, x, y)) continue;
+    a.hd = h; a.sx = x; a.sy = y; return true;
+  }
+  return false;
+}
+/** An ant with empty jaws who is not on a painted trail drops what she is doing when one calls for more ants. */
+function heed(s, a, dt) {
+  a.nose = (a.nose || 0) - dt; if (a.nose > 0) return false; a.nose = .5;
+  const o = choose(s, false), n = o && s.trails.nodes.get(o.node); if (!n || n.d > 1e8) return false;
+  const path = s.trails.path(n); let at = 0, bd = 1e9;
+  path.forEach((p, i) => { const d = Math.hypot(p[0] - a.x, p[1] - a.y); if (d < bd) { bd = d; at = i; } });
+  const way = s.lawnPath(a.x, a.y, path[at][0], path[at][1]); if (!way) return false;
+  a.path = [...way.slice(0, -1).map((p) => [p[0], p[1], 0]), ...path.slice(at)]; a.i = 0; a.home = 0; a.back = 0; a.weak = 0; a.lay = 0;
+  o.busy++; a.src = o.src; a.tn = o.node; a.mild = false; a.st = 'trail'; a.perk = 1; return true;
+}
 
 export function foragerThink(s, a, dt) {
   const tr = s.trails;
@@ -16,16 +51,11 @@ export function foragerThink(s, a, dt) {
       if (s.shutIn) return;
       // move food out of a room when a yellow trail inside the nest says so
       const mv = nestMove(s, a); if (mv) return;
-      let best = null, bw = 0;
-      for (const o of s.options) {
-        if (o.m < FAINT || !o.need || o.busy >= o.wants) continue;
-        const w = o.need * Math.pow(o.m, 1.3) / (8 + o.d) * (1 - .6 * o.busy / o.wants) * s.rng.range(.6, 1.4);
-        if (w > bw) { bw = w; best = o; }
-      }
-      if (best) { best.busy++; a.src = best.src; a.tn = best.node; a.st = 'out'; a.path = null; a.at = 0; return; }
-      // a hungry colony looks for food by itself, though never as well as with a trail
-      const hungry = s.food < s.eatRate, most = hungry ? 2 + s.popN / 6 : 1 + s.popN / 30;
-      if (!s.night && s.wx.t === 'dry' && s.cnt.scout < most && s.rng.chance(hungry ? .3 : .1)) { a.st = 'scout'; a.src = 0; a.tm = s.rng.range(9, 14); a.sx = null; s.cnt.scout++; }
+      // painted scent first, then the mild scent of the others, and with neither she goes to look for herself
+      const best = choose(s, false) || (s.fair && choose(s, true));
+      if (best) { best.busy++; a.src = best.src; a.tn = best.node; a.mild = best.mild; a.st = 'out'; a.path = null; a.at = 0; return; }
+      const hungry = s.food < s.eatRate;
+      if (s.fair && s.cnt.scout < s.cnt.fora * SEEKERS && (s.space('food') > 0 || s.space('dew') > 0) && s.rng.chance(hungry ? .3 : .15)) seek(s, a);
       return;
     }
     case 'out': {
@@ -36,18 +66,19 @@ export function foragerThink(s, a, dt) {
     }
     case 'trail': {
       if (s.shutIn) { a.st = 'home'; a.path = null; a.src = 0; return; }
+      if (a.mild && heed(s, a, dt)) return;
       const src = s.sources.find((q) => q.id === a.src);
       if (!src || src.amt <= 0) return repick(s, a);
       if (Math.hypot(src.x - a.x, src.y - a.y) < src.r + 1.5 || a.i >= a.path.length) { a.st = 'reach'; aim(s, a, src); return; }
       const p = a.path[a.i], n = p[2] ? tr.nodes.get(p[2]) : null;
-      if (p[2] && (!n || n.s < FAINT)) { a.weak++; if (a.weak > 2) { a.st = 'lost'; a.tm = 2.6; a.sx = a.x; a.sy = a.y; s.emit('lost?', { x: a.x, y: a.y }); return; } }
+      if (p[2] && (!n || n.s < FAINT)) { a.weak++; if (a.weak > 2) { if (a.mild) { seek(s, a); return; } a.st = 'lost'; a.tm = 2.6; a.sx = a.x; a.sy = a.y; s.emit('lost?', { x: a.x, y: a.y }); return; } }
       if (n && n.b) { // someone painted keep-out across the trail: go round it, or give up
-        const o = s.options.find((q) => q.src === a.src), m = o && tr.nodes.get(o.node);
+        const o = s.optionTo(a.src), m = o && tr.nodes.get(o.node);
         if (!m) { a.st = 'home'; a.path = null; return; }
         const w = s.lawnPath(a.x, a.y, m.x, m.y); if (!w || m.b) { a.st = 'home'; a.path = null; return; }
         a.path = w.map((q) => [q[0], q[1], 0]); a.i = 0; return;
       }
-      follow(s, a, p, dt, 1); return;
+      if (follow(s, a, p, dt, 1) && a.mild && p[2]) tr.boost(p[2], MILD_LAY.walkUp); return;
     }
     case 'reach': {
       const src = s.sources.find((q) => q.id === a.src);
@@ -60,20 +91,22 @@ export function foragerThink(s, a, dt) {
       if (!src || src.amt <= 0) return repick(s, a);
       src.amt -= 1; if (src.amt <= 0) { s.emit('gone', { x: src.x, y: src.y, kind: src.type }); if (!src.keep) s.sources = s.sources.filter((q) => q !== src); s.grid = null; }
       a.carry = { k: src.store, look: src.look }; a.st = 'home'; s.emit('pick', { x: a.x, y: a.y });
-      const o = s.options.find((q) => q.src === a.src), n = tr.nodes.get(o ? o.node : a.tn);
+      const o = s.optionTo(a.src), n = tr.nodes.get(o ? o.node : a.tn); a.lay = 0;
       if (n && n.d < 1e8 && a.i > 0) { a.path = tr.path(n); a.i = a.path.length - 1; a.back = 1; } else { a.path = null; a.back = 0; }
       return;
     }
     case 'home': {
-      if (a.zone === 1) { a.st = a.carry ? 'in' : 'idle'; a.tm = .3; if (!a.carry) a.src = 0; a.room = 0; a.go = 0; return; }
+      if (a.zone === 1) { a.st = a.carry ? 'in' : 'idle'; a.tm = .3; a.lay = 0; a.mild = false; if (!a.carry) a.src = 0; a.room = 0; a.go = 0; return; }
       if (a.back && a.path && a.i >= 0) {
         const p = a.path[a.i], n = p[2] ? tr.nodes.get(p[2]) : null;
         if (n && n.b) { a.back = 0; a.path = null; return; }
-        if (follow(s, a, p, dt, -1) && n && a.carry) { tr.boost(p[2], .021); }
+        if (follow(s, a, p, dt, -1) && n && a.carry) { tr.boost(p[2], n.t === MILD ? MILD_LAY.loadUp : .021); }
         if (a.i < 0) { a.back = 0; a.path = null; }
         return;
       }
-      s.goHome(a, dt); return;
+      // food nobody has painted a way to: she marks her own way home, for the others to find
+      const mark = a.carry && !s.painted(a.src), [x, y] = [a.x, a.y]; if (mark) a.lay = tr.mild(x, y, a.lay, true);
+      if (s.goHome(a, dt) && mark) { tr.mild(0, s.map.doorG, a.lay, true, true); a.lay = 0; } return;
     }
     case 'in': {
       if (!a.carry) { a.st = 'idle'; a.src = 0; return; }
@@ -103,12 +136,15 @@ export function foragerThink(s, a, dt) {
       if (a.tm <= 0) { a.st = 'home'; a.path = null; a.src = 0; } return;
     }
     case 'scout': {
-      if (!s.goOut(a, dt)) { return; }
+      if (a.zone === 1 && !s.fair) { a.st = 'idle'; a.tm = 1; a.room = 0; return; }
+      if (!s.goOut(a, dt)) return;
+      if (heed(s, a, dt)) return;
       a.tm -= dt;
-      const f = s.sources.find((q) => q.amt > 0 && q.store !== 'leaf' && Math.hypot(q.x - a.x, q.y - a.y) < q.r + 1.6 && s.space(q.store) > 0);
-      if (f) { a.src = f.id; aim(s, a, f); a.st = 'reach'; a.path = null; return; }
-      if (a.tm <= 0 || s.shutIn) { a.st = 'home'; a.path = null; return; }
-      if (a.sx === null || s.walkLawn(a, a.sx, a.sy, dt, .5)) { const q = s.rng.range(.2, Math.PI - .2), l = s.rng.range(4, 11); const w = s.beside(Math.cos(q) * l, Math.max(1.5, Math.sin(q) * l + 1)); a.sx = w[0]; a.sy = w[1]; }
+      const f = s.sources.find((q) => q.amt > 0 && Math.hypot(q.x - a.x, q.y - a.y) < q.r + 1.6 && s.space(q.store) > 0 && (q.store !== 'leaf' || s.food > s.eatRate) && !tr.blocked(q.x, q.y) && !s.options.some((o) => o.src === q.id && o.busy >= o.wants)); // enough of them there already: look further
+      if (f) { a.src = f.id; a.mild = true; aim(s, a, f); a.st = 'reach'; a.path = null; return; }
+      if (a.tm <= 0 || !s.fair || s.shutIn) { a.st = 'home'; a.path = null; return; }
+      a.lay = tr.mild(a.x, a.y, a.lay, false);
+      if ((a.sx === null || s.walkLawn(a, a.sx, a.sy, dt, .5)) && !wander(s, a)) { a.st = 'home'; a.path = null; }
       return;
     }
     case 'haul': { // moving food between larders
