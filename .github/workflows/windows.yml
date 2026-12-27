@@ -1,0 +1,100 @@
+# Tests the game, builds the Windows .exe and .zip, and starts both to check that they open.
+# To publish a release: raise "version" in package.json on main, then
+# Actions > Windows build > Run workflow > tick "Publish a release".
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release with the version in package.json
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # one file at a time: the full-year tests measure speed, and running together makes them slow
+      - run: node --test --test-concurrency=1 "test/*.test.js"
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run dist
+      - name: Unpack the .zip
+        shell: pwsh
+        run: |
+          $zip = @(Get-ChildItem release/AntColony-*-windows.zip)
+          if ($zip.Count -ne 1) { throw "Expected one .zip, found $($zip.Count)" }
+          Expand-Archive $zip[0] "$env:RUNNER_TEMP/unzipped"
+          New-Item -ItemType Directory shots -Force | Out-Null
+      - name: Start the game from the .zip
+        shell: pwsh
+        run: node tools/check-app.mjs "$env:RUNNER_TEMP/unzipped/Ant Colony.exe" shots/zip.png
+      - name: Start the single .exe
+        shell: pwsh
+        run: node tools/check-app.mjs (Get-Item release/AntColony-*.exe).FullName shots/exe.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: title-screen-pictures
+          path: shots/*.png
+      - uses: actions/upload-artifact@v7
+        with:
+          path: release/AntColony-*.exe
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: release/AntColony-*-windows.zip
+          archive: false
+          if-no-files-found: error
+
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main' }}
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: AntColony-*
+          path: files
+          merge-multiple: true
+          skip-decompress: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          ls -l files
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Ant Colony $version" --generate-notes \
+            "files/AntColony-$version.exe" "files/AntColony-$version-windows.zip"
