@@ -55,3 +55,12 @@ sim.events[] is drained once a frame by main and handed to ui, audio and fx as {
 - `game.raise(build, title, text)` builds a scene behind the curtain (`ui/curtain.js`) and lets the card compile its shaders first. With `?manual` everything loads at once, for tests.
 - `sim.save(true)` gives the text of a save directly. A lost graphics card pauses the game, saves, and rebuilds the picture when it returns.
 - `Ribbons` keeps finished strips and lays a strip again only when its nodes, strength, the spoil heap or the wall behind it changed.
+
+## The long war (src/war)
+
+Loaded only when somebody plays it. `rules.js` is the whole game without graphics, and its state `S` is plain JSON.
+
+- `places.js`: 25 squares, `NH = 50` anthill slots (slot `h` stands on square `h % NP`) and five rooms under each. A place number is a square below `NP` and a room above it.
+- `rules.js`: ants, trails, fights, anthills, the rivals' `think(c)`. It emits events, which `war.js` turns into sound and sparks.
+- `mapview.js` and `nestview.js`: the map and the cutaway. `fake.js` gives them just enough of a sim to reuse the game's ants, creatures and trails.
+- `hud.js`: cards, tags and sheets. `war.js`: input, lessons, warnings and saving.

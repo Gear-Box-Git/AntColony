@@ -11,6 +11,15 @@ Raise one queen and a few workers through a 60-day year, then send your princess
 | **The house** | **The princess flight** |
 | ![The house](docs/shots/house.jpg) | ![The flight](docs/shots/flight.jpg) |
 
+### The long war
+
+Four ant colours fight over a house and its backyard, 25 squares in all. Every square has room for two anthills. Lead guards into an enemy anthill,
+fight room by room and take the queen. Choose **The long war** on the title screen. It takes about 40 minutes and is saved apart from your year.
+
+| The house and yard | Two anthills in one square | Inside an enemy anthill |
+|---|---|---|
+| ![The war map](docs/shots/war.jpg) | ![Two anthills on the back lawn](docs/shots/war-shared.jpg) | ![A raid](docs/shots/war-anthill.jpg) |
+
 All pictures are from the running game. Every mesh, texture, sound and tune is made in code. The two fonts are open source.
 
 ## Play it on Windows
@@ -44,6 +53,7 @@ Needs Node 22 or newer.
     npm run dev       # in a browser, at the address it prints
     npm test          # rules, saving, threats and a full year on every garden
     npm run balance   # plays many years and prints a table (add a garden name to do one)
+    node tools/war-balance.js   # plays whole long wars and prints who won (add: normal 14 player)
     npm run app       # the desktop version
     npm run dist      # the Windows .exe and .zip, in release/ (on Linux too)
 

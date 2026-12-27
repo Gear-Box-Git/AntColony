@@ -38,7 +38,7 @@ export class War {
   hillFor(p) { return this.S.nests[p] ? (this.S.nests[p + NP] ? NONE : p + NP) : p; }
   hillOn(p, c) { return this.hillsOn(p).find((h) => this.S.nests[h].c === c) ?? NONE; }
   /** The back lawn starts with two anthills: yours, and a small blue one that keeps to itself for the first minutes. */
-  neighbour() { const h = this.hillFor(patchId('Back lawn')); this.settleNest(h, 1); Object.assign(this.S.nests[h], { hp: 45, max: 45, siege: -300, small: 1 }); for (let i = 0; i < 7; i++) this.birth(h, 1, i < 4 ? 1 : 0, true); }
+  neighbour() { const h = this.hillFor(patchId('Back lawn')); this.settleNest(h, 1); Object.assign(this.S.nests[h], { hp: 55, max: 55, siege: -300, small: 1 }); for (let i = 0; i < 8; i++) this.birth(h, 1, i < 4 ? 1 : 0, true); }
   settleNest(p, c) { this.S.nests[p] = { c, hp: 90, max: 90, x: ROOMS[QUEEN].cx + 1.2, y: floorOf(QUEEN), cd: 0, acc: 0, hat: 0, by: NONE, loot: {} }; for (let r = 0; r < NR; r++) this.S.owner[room(p, r)] = c; }
   /** Somewhere to stand. */
   spot(p) {
@@ -246,15 +246,15 @@ export class War {
   // ---------------------------------------------------------------- how a rival decides. It has only what a player has.
   think(c) {
     // the longer the war, the worse the odds a rival will take, so that wars come to an end
-    const S = this.S, rush = Math.max(0, Math.min(1, (S.t - 360) / 900)), mine = (p) => S.owner[p] === c, own = []; for (let p = 0; p < NP; p++) if (mine(p)) own.push(p); const nests = this.nestsOf(c); if (!nests.length) return;
+    const S = this.S, rush = Math.max(0, Math.min(1, (S.t - 360) / 720)), mine = (p) => S.owner[p] === c, own = []; for (let p = 0; p < NP; p++) if (mine(p)) own.push(p); const nests = this.nestsOf(c); if (!nests.length) return;
     const calm = (o) => o === 0 && !S.bot[0] && S.t < LEVELS[S.level].peace, camps = []; for (let p = 0; p < PLACES; p++) { const g = this.base(p, c, 1); if (g > 1) camps.push([p, g]); } camps.sort((a, b) => b[1] - a[1]);
     const send = (to, from, most = 3) => { let n = 0; for (const [p] of from) { if (n >= most || p === to) continue; const l = this.path(p, to, (q) => mine(q) || this.here(q, c) > 2); if (l && l.length < 10) { this.paint(c, GUARD, l, .8); n++; } } return n; };
     // 1. somebody is inside an anthill: everybody home. Then trouble on our ground.
     for (const p of nests) for (let r = NR - 1; r >= 0; r--) if (this.foes(room(p, r), c) > .5 && send(room(p, r), camps, 4)) return;
     const field = camps.filter(([p]) => !(isRoom(p) && mine(p))), total = field.reduce((s, x) => s + x[1], 0); let hot = NONE, hv = 0;
     for (const p of own) { const f = this.foes(p, c); if (f > 1.5 && (f < total * (1.3 + rush) || this.hillOn(p, c) >= 0)) { const v = PATCH[p].food + (this.hillOn(p, c) >= 0 ? 9 : 3); if (v > hv) { hv = v; hot = p; } } } if (hot >= 0 && this.rnd() < .85 && send(hot, field)) return;
-    // 2. a princess settles on rich ground away from home
-    if (S.prin[c] && nests.length < 3 && own.length > 4) { let b = NONE, bv = 0; for (let p = 0; p < NP; p++) if (this.canSettle(c, p) && !(calm(0) && this.hillOn(p, 0) >= 0)) { const v = PATCH[p].food + (mine(p) ? 1.5 * Math.min(3, (this.homeward(p, c) || [1]).length) : 5); if (v > bv) { bv = v; b = p; } } if (b >= 0 && this.settle(c, b)) return; }
+    // 2. a princess settles on rich ground away from home. Late in a war the rivals found nothing new, or it would never end.
+    if ((!c || rush < 1) && S.prin[c] && nests.length < 3 && own.length > 4) { let b = NONE, bv = 0; for (let p = 0; p < NP; p++) if (this.canSettle(c, p) && !(calm(0) && this.hillOn(p, 0) >= 0)) { const v = PATCH[p].food + (mine(p) ? 1.5 * Math.min(3, (this.homeward(p, c) || [1]).length) : 5); if (v > bv) { bv = v; b = p; } } if (b >= 0 && this.settle(c, b)) return; }
     // 3. foragers: spread to free ground, fill thin patches again
     const spare = [...new Set(nests.map((h) => h % NP))].reduce((s, p) => s + this.base(p, c, 0), 0); let job = null, jv = 0;
     for (const p of own) {
@@ -268,7 +268,7 @@ export class War {
     const top = Math.max(...this.land); let best = NONE, bv = 0;
     for (const p of own) for (const q of EDGE[p].keys()) if (q < NP && !mine(q)) {
       const o = S.owner[q], w = S.wild[q]; if (calm(o)) continue; if (!this.pass(p, q)) { if (own.length > 5 && o >= 0 && this.rnd() < (c === 2 ? .03 : .006)) this.digWall(c, p, q); continue; }
-      const def = this.foes(q, c) + (w ? w.hp / 6 : 0) + 8 * this.hillsOn(q).filter((h) => S.nests[h].c !== c).length; if (S.aim[c] && S.aim[c].p === q && S.t < S.aim[c].t && total > def * .6) { send(q, field, 5); return; } if (total < def * (1.3 - .7 * rush) + 4 * (1 - rush)) continue; const v = (PATCH[q].food + 3 + (o >= 0 && this.land[o] === top && top > 6 ? 3 : 0) + (this.hillsOn(q).length && total > def * 1.2 ? 7 : 0)) / (def + 6) * (.7 + this.rnd() * .6) * (o === 0 && this.land[0] < top ? LEVELS[S.level].spite : 1); if (v > bv) { bv = v; best = q; }
+      const def = this.foes(q, c) + (w ? w.hp / 6 : 0) + 8 * this.hillsOn(q).filter((h) => S.nests[h].c !== c).length; if (S.aim[c] && S.aim[c].p === q && S.t < S.aim[c].t && total > def * .6) { send(q, field, 5); return; } if (total < def * (1.3 - .7 * rush) + 4 * (1 - rush)) continue; const v = (PATCH[q].food + 3 + (o >= 0 && this.land[o] === top && top > 6 ? 3 * (1 - rush) : 0) + (this.hillsOn(q).length && total > def * 1.2 ? 7 : 0)) / (def + 6) * (.7 + this.rnd() * .6) * (o === 0 && this.land[0] < top ? LEVELS[S.level].spite : 1); if (v > bv) { bv = v; best = q; }
     }
     if (best >= 0) { S.aim[c] = { p: best, t: S.t + 45 }; send(best, field, 5); }
   }
