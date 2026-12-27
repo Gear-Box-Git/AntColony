@@ -1,5 +1,6 @@
 // The ground the long war is fought over: 25 places in the house and yard, and the five rooms of an anthill.
-// Patches are places 0..24 on flat ground, (x, y) with y towards the viewer. Every patch can hold an anthill, and the
+// Patches are places 0..24 on flat ground, (x, y) with y towards the viewer. Every patch has room for two anthills, so two
+// colonies can live side by side in one square. Hills are numbered 0..49: hill h stands on patch h % 25. An
 // anthill's rooms are places too, so walking, trails, fighting and claiming work the same above and below ground.
 export const GATHER = 0, GUARD = 1, DIG = 2, KEEP = 3, NONE = -1;
 export const COLONY = [
@@ -24,7 +25,7 @@ export const ROOMS = [
   { n: 'Way in', kind: 'door', cx: 0, cy: -4.4, rx: 1.5, ry: 1.4 }, { n: 'Guard post', kind: 'post', cx: -10, cy: -6.4, rx: 4.6, ry: 2.3 }, { n: 'Larder', kind: 'larder', cx: 10.4, cy: -7, rx: 4.4, ry: 2.2 },
   { n: 'Nursery', kind: 'nursery', cx: -9, cy: -14, rx: 5, ry: 2.3 }, { n: 'Queen', kind: 'queen', cx: 4.6, cy: -14.6, rx: 5.4, ry: 2.6 },
 ];
-export const NR = ROOMS.length, PLACES = NP * (1 + NR);
+export const NR = ROOMS.length, NH = NP * 2, PLACES = NP + NH * NR;
 /** Tunnels: from, to, the way between them, and whether soil is still in the way. */
 export const TUNNELS = [
   [DOOR, POST, [[0, -4.6], [-3, -5.3], [-6.6, -7.1]]], [DOOR, LARDER, [[0, -4.6], [3.2, -5.5], [6.9, -7.7]]], [POST, NURSERY, [[-12.4, -7.3], [-14.6, -9.4], [-14.2, -12], [-12, -14.8]]],
@@ -32,9 +33,12 @@ export const TUNNELS = [
 ];
 /** Floor of a room, as the nest of the normal game has it. */
 export const floorOf = (r) => ROOMS[r].cy - ROOMS[r].ry * .62 + .06;
-export const room = (patch, r) => NP + patch * NR + r, isRoom = (p) => p >= NP, patchOf = (p) => (p < NP ? p : ((p - NP) / NR) | 0), roomOf = (p) => (p < NP ? -1 : (p - NP) % NR);
+export const room = (hill, r) => NP + hill * NR + r, isRoom = (p) => p >= NP, hillOf = (p) => ((p - NP) / NR) | 0, patchOf = (p) => (p < NP ? p : hillOf(p) % NP), roomOf = (p) => (p < NP ? -1 : (p - NP) % NR);
 export const nameOf = (p) => (isRoom(p) ? ROOMS[roomOf(p)].n : PATCH[p].n);
 export const ekey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+/** Where hill h stands: the first left of the middle of its patch, the second right of it. */
+export const hillAt = (h) => { const P = PATCH[h % NP], d = P.rect ? Math.min(2.2, (P.rect[2] - P.rect[0]) * .25) : 2.2; return [P.x + (h < NP ? -d : d), P.y - .3]; };
 
 /** EDGE[a] = Map b -> {out: points walked before the border, into: points after it, wall}. The last point of `out` is on the border. */
 export const EDGE = Array.from({ length: PLACES }, () => new Map());
@@ -64,8 +68,8 @@ const join = (a, b, out, into, wall = false) => { EDGE[a].set(b, { out, into, wa
     }
     if (a[3] > -5) for (const k in front) { const x0 = Math.max(a[0], front[k][0]), x1 = Math.min(a[2], front[k][1]); if (x1 - x0 > 2.2) gate(i, +k, [(x0 + x1) / 2, -3.8], !open.has(ekey(i, +k))); }
   }
-  for (let p = 0; p < NP; p++) {
-    join(p, room(p, DOOR), [[PATCH[p].x, PATCH[p].y]], [[0, -.2], [0, -3.2]]);
-    for (const [a, b, way, wall] of TUNNELS) { const m = way.length >> 1; join(room(p, a), room(p, b), way.slice(0, m + 1), way.slice(m), !!wall); }
+  for (let h = 0; h < NH; h++) {
+    join(h % NP, room(h, DOOR), [hillAt(h)], [[0, -.2], [0, -3.2]]);
+    for (const [a, b, way, wall] of TUNNELS) { const m = way.length >> 1; join(room(h, a), room(h, b), way.slice(0, m + 1), way.slice(m), !!wall); }
   }
 }

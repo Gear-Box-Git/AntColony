@@ -8,7 +8,7 @@ import { Ants } from '../render/ants.js';
 import { Creatures } from '../render/creatures.js';
 import { Ribbons } from '../render/ribbons.js';
 import { Fx } from '../render/fx.js';
-import { PATCH, NP, EDGE, COLONY, GATHER, isRoom } from './places.js';
+import { PATCH, NP, EDGE, COLONY, GATHER, isRoom, hillAt } from './places.js';
 import { flatSim, Cast, Paths, WAR_COL } from './fake.js';
 
 const TOP = .28, FLOOR = { carpet: 0xe9a27c, tile: 0xf3e6d4, wood: 0xc98348, path: 0xcdb6a6, deck: 0xb9794a, soil: 0x8a4a34, grass: 0x55b04e, moss: 0x3f8f55, lawn: 0x66c254, sand: 0xf2d28a };
@@ -129,8 +129,8 @@ export class MapView {
   }
   /** An anthill on every patch that has one, with its flag, and a hole through every wall that has been dug. */
   mounds(S, time) {
-    for (const p in S.nests) { let h = this.hills.get(p); const c = S.nests[p].c; if (!h) { h = new THREE.Group(); const a = new THREE.Mesh(this.hillGeo, this.std), f = new THREE.Mesh(this.flagGeo, new THREE.MeshStandardMaterial({ color: COLONY[c].css, roughness: .5, side: THREE.DoubleSide })); a.castShadow = a.receiveShadow = f.castShadow = true; f.position.set(.95, 2.05, -.5); h.add(a, f); h.f = f; h.position.set(PATCH[p].x, .13, PATCH[p].y); h.k = 0; this.scene.add(h); this.hills.set(p, h); } h.f.material.color.set(COLONY[c].css); h.k = min(1, h.k + .04); h.scale.setScalar(max(.01, h.k * (1 + .2 * sin(h.k * PI)))); h.f.rotation.y = sin(time * 1.7 + +p) * .16; }
-    for (const [p, h] of this.hills) if (!S.nests[p]) { h.k -= .05; h.scale.set(1, max(.01, h.k), 1); if (h.k <= 0) { this.scene.remove(h); h.f.material.dispose(); this.hills.delete(p); } }
+    for (const p in S.nests) { let h = this.hills.get(p); const c = S.nests[p].c; if (!h) { h = new THREE.Group(); const a = new THREE.Mesh(this.hillGeo, this.std), f = new THREE.Mesh(this.flagGeo, new THREE.MeshStandardMaterial({ color: COLONY[c].css, roughness: .5, side: THREE.DoubleSide })); a.castShadow = a.receiveShadow = f.castShadow = true; f.position.set(.95, 2.05, -.5); h.add(a, f); h.f = f; const [x, y] = hillAt(+p); h.position.set(x, .13, y); h.s = S.nests[p].small ? .74 : .92; h.k = 0; this.scene.add(h); this.hills.set(p, h); } h.f.material.color.set(COLONY[c].css); h.k = min(1, h.k + .04); h.scale.setScalar(max(.01, h.s * h.k * (1 + .2 * sin(h.k * PI)))); h.f.rotation.y = sin(time * 1.7 + +p) * .16; }
+    for (const [p, h] of this.hills) if (!S.nests[p]) { h.k -= .05; h.scale.set(h.s, max(.01, h.k) * h.s, h.s); if (h.k <= 0) { this.scene.remove(h); h.f.material.dispose(); this.hills.delete(p); } }
     for (const k in S.open) if (!this.gaps.has(k)) { const [a, b] = k.split('-').map(Number); if (isRoom(a) || isRoom(b)) continue; const e = EDGE[a].get(b), [x, z] = e.out[e.out.length - 1], hz = Math.abs(PATCH[a].x - PATCH[b].x) < Math.abs(PATCH[a].y - PATCH[b].y), B = new Builder(), R = rnd(+a * 31 + +b); B.at(mat(x, .62, hz ? (z < -9 ? -9.5 : -3.85) : z)); B.add(rbox(hz ? 1.5 : .6, .95, hz ? .6 : 1.5, .28), 0x33141f); for (let i = 0; i < 9; i++) B.add(ball(.13 + R() * .15, 7, 5), 0xc96b45, mat((R() - .5) * (hz ? 2.4 : 1.6), -.3, (R() - .5) * (hz ? 1.6 : 2.4))); this.gaps.set(k, this.solid(B)); }
   }
   tools(S, dt, time) {

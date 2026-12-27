@@ -2,11 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { War, LEVELS } from '../src/war/rules.js';
-import { PATCH, NP, NR, PLACES, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, LARDER, QUEEN, NURSERY, room, patchId, ekey } from '../src/war/places.js';
+import { PATCH, NP, PLACES, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, LARDER, QUEEN, NURSERY, room, hillOf, patchId, ekey } from '../src/war/places.js';
 
 const P = patchId, HOME = P('Back lawn'), run = (w, s, dt = 1 / 30) => { for (let i = 0; i < s / dt; i++) w.step(dt); };
 /** A war in which nobody but the player does anything. */
-const quiet = (o = {}) => { const w = new War({ seed: 5, ...o }); w.S.bot = [0, 0, 0, 0]; w.scout = () => false; w.S.ev.at = 1e9; return w; };
+const quiet = (o = {}) => { const w = new War({ seed: 5, ...o }); w.S.bot = [0, 0, 0, 0]; w.scout = () => false; const o2 = w.hillOn(HOME, 1); if (o2 >= 0) { w.fall(o2, -1); w.S.ants = w.S.ants.filter((a) => a.c !== 1 || a.p !== HOME); w.S.prin = [1, 0, 0, 0]; } w.S.ev.at = 1e9; return w; };
 const army = (w, p, c, n) => { for (let i = 0; i < n; i++) { const a = w.birth(w.nestsOf(c)[0], c, 1); a.p = a.b = p; [a.x, a.y] = w.spot(p); a.st = 'idle'; a.w = []; } w.count(); };
 
 test('every place can be reached, and every border works both ways', () => {
@@ -34,13 +34,18 @@ test('keep out holds ants back', () => {
 test('guards drive a beetle away', () => { const w = quiet(), p = P('Sandpit'); army(w, p, 0, 14); run(w, 25); assert.ok(!w.S.wild[p]); assert.ok(w.here(p, 0, 1) > 0); run(w, 10); assert.equal(w.S.owner[p], 0); });
 test('an anthill can be invaded room by room, down to the queen', () => {
   const w = quiet(), g = P('Greenhouse'); for (const a of w.S.ants) if (a.c === 2 && a.p < NP) a.dead = 1; army(w, g, 0, 26); w.S.scent = 100; const list = [g, room(g, DOOR), room(g, LARDER), room(g, QUEEN)], prin = w.S.prin[0]; w.S.food[2] = 50; assert.equal(w.stroke(GUARD, list), 3); run(w, 45);
-  assert.equal(w.S.alive[2], 0, 'violet is out'); assert.ok(!w.S.nests[g]); assert.equal(w.S.prin[0], prin + 1); assert.ok(w.S.ants.every((a) => a.c !== 2)); assert.ok(w.S.ants.every((a) => a.p < NP || w.S.nests[Math.floor((a.p - NP) / NR)]), 'nobody is left in an anthill that is gone'); assert.equal(w.S.stats.queens, 1);
+  assert.equal(w.S.alive[2], 0, 'violet is out'); assert.ok(!w.S.nests[g]); assert.equal(w.S.prin[0], prin + 1); assert.ok(w.S.ants.every((a) => a.c !== 2)); assert.ok(w.S.ants.every((a) => a.p < NP || w.S.nests[hillOf(a.p)]), 'nobody is left in an anthill that is gone'); assert.equal(w.S.stats.queens, 1);
 });
 test('the player can lose, and win', () => {
   const lose = quiet(); lose.fall(HOME, 1); lose.step(.1); assert.equal(lose.S.over, -1); const win = quiet(); for (const n of ['Kitchen', 'Greenhouse', 'Old oak']) win.fall(P(n), 0); win.step(.1); assert.equal(win.S.over, 1);
 });
 test('a princess makes a second anthill, but only on held ground', () => {
   const w = quiet(), p = P('Picnic'); assert.ok(!w.settle(0, p)); w.S.owner[p] = 0; assert.ok(w.settle(0, p)); assert.equal(w.nestsOf(0).length, 2); assert.equal(w.S.owner[room(p, NURSERY)], 0); w.fall(HOME, 1); run(w, 2); assert.equal(w.S.over, 0, 'one anthill left is enough to go on');
+});
+test('two colonies can live in one square, and both find food there', () => {
+  const w = new War({ seed: 5 }); assert.equal(w.hillsOn(HOME).length, 2, 'the back lawn starts with two anthills'); assert.deepEqual(w.hillsOn(HOME).map((h) => w.S.nests[h].c), [0, 1]); assert.equal(w.hillFor(HOME), -1);
+  const q = quiet(), g = P('Greenhouse'); assert.ok(!q.canSettle(0, g), 'not without guards to cover her'); for (const a of q.S.ants) if (a.c === 2 && a.p < NP) a.dead = 1; army(q, g, 0, 12); for (const a of q.S.ants) if (a.dead) a.p = a.b = HOME; q.count(); assert.ok(q.settle(0, g)); assert.equal(q.hillsOn(g).length, 2); assert.equal(q.S.nests[q.hillOn(g, 2)].c, 2);
+  run(q, 40, .1); assert.equal(q.S.owner[g], 0, 'the ground goes to whoever is stronger on it'); assert.ok(q.S.nests[q.hillOn(g, 2)], 'the other anthill is still there'); q.fall(q.hillOn(g, 2), 0); assert.equal(q.hillsOn(g).length, 1);
 });
 test('an anthill that is cut off starves', () => { const w = quiet(), g = P('Old oak'); w.S.owner[g] = 0; army(w, g, 0, 1); for (const a of w.S.ants) if (a.c === 3 && a.p < NP) a.dead = 1; run(w, 2, .1); const n = w.pop[3]; run(w, 70, .1); assert.ok(w.pop[3] < n - 2, `${n} to ${w.pop[3]}`); });
 test('a saved war goes on exactly as it would have', () => {

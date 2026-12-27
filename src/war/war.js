@@ -5,7 +5,7 @@ import { MapView } from './mapview.js';
 import { NestView } from './nestview.js';
 import { Hud } from './hud.js';
 import { STEP } from './fake.js';
-import { COLONY, PATCH, NP, NR, EDGE, GATHER, GUARD, DIG, KEEP, NURSERY, LARDER, room, isRoom, patchOf, roomOf, nameOf, patchId, ekey } from './places.js';
+import { COLONY, PATCH, NP, NR, EDGE, GATHER, GUARD, DIG, KEEP, NURSERY, LARDER, room, hillAt, isRoom, hillOf, patchOf, roomOf, nameOf, patchId, ekey } from './places.js';
 
 export { War };
 const P = (n) => patchId(n), START = P('Back lawn'), low = (s) => s[0].toLowerCase() + s.slice(1), SOON = { mower: ['The mower is coming', 'It rolls over the lawn and flattens whoever is there. Keep out scent holds your ants still in the grass, where the blades miss them.'], vac: ['Vacuum cleaner coming', 'It eats ants on the carpet. Keep out scent makes yours hide under the edge.'], rain: ['Rain is coming', 'Rain washes trails away in the yard. Trails in the house stay.'] };
@@ -14,9 +14,10 @@ const LESSONS = [
   { id: 'claim', icon: 'leaf', title: 'Hold it a moment', text: 'A few foragers alone on a place make it yours. Land brings food, and room for more ants.', done: (w) => w.war.land[0] > 1 },
   { id: 'scout', icon: 'ant', title: 'They look around too', text: 'Idle foragers scout by themselves and leave a faint trail, which grows as others use it. Your own scent always comes first.', ok: 'Got it' },
   { id: 'guard', icon: 'shield', title: 'Move your guards', text: 'Pick Guard and drag from your anthill to the Sandpit. A beetle lives there, and it takes a good few guards to beat it.', hint: [START, P('Sandpit'), GUARD], done: (w) => w.painted(GUARD) },
-  { id: 'inside', icon: 'dig', title: 'Look inside', text: 'Tap your anthill, then Look inside. Every anthill has the same five rooms, also those of your enemies.', done: (w) => !!w.nest },
+  { id: 'inside', icon: 'dig', title: 'Look inside', text: 'Tap your lawn, then Look inside. Every anthill has the same five rooms, also those of your enemies.', done: (w) => !!w.nest },
+  { id: 'share', icon: 'shield', title: 'You have a neighbour', text: 'Every square has room for two anthills. A small blue one shares your lawn. It sleeps now, and it will not for long: go down and take its queen.', ok: 'Got it' },
   { id: 'win', icon: 'crown', title: 'How to win', text: 'Take the ground round an enemy anthill, go inside, and lead your guards down to the queen. Beat all three.', ok: 'Got it' },
-  { id: 'princess', icon: 'crown', title: 'Land your princess', text: 'You have one princess. Tap a place you hold, away from home, and land her. With two anthills you are hard to finish.', done: (w) => w.war.nestsOf(0).length > 1 || !w.war.S.prin[0] },
+  { id: 'princess', icon: 'crown', title: 'Land your princess', text: 'You have one princess. Tap a place you hold, away from home, and land her. She can even land next to an enemy anthill, if guards cover her.', done: (w) => w.war.nestsOf(0).length > 1 || !w.war.S.prin[0] },
 ];
 
 export class WarGame {
@@ -26,7 +27,7 @@ export class WarGame {
     on(C, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.move(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => this.up(e, true)); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => this.keys.delete(e.code)); on(window, 'blur', () => { this.keys.clear(); this.cancel(); });
     on(C, 'wheel', (e) => { e.preventDefault(); if (this.can()) this.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * .0017), e.clientX, e.clientY); }, { passive: false });
   }
-  build() { this.map = new MapView(this.stage.renderer, this.stage.quality, this.g.settings); this.map.resize(innerWidth, innerHeight); if (this.map.wide > 1.05) this.map.flyTo(PATCH[this.first].x, PATCH[this.first].y - 2, this.map.most * .62); this.hud ||= new Hud(this.g, this); }
+  build() { this.map = new MapView(this.stage.renderer, this.stage.quality, this.g.settings); this.map.resize(innerWidth, innerHeight); if (this.map.wide > 1.05) this.map.flyTo(PATCH[this.first % NP].x, PATCH[this.first % NP].y - 2, this.map.most * .62); this.hud ||= new Hud(this.g, this); }
   /** The graphics card was reset, or the quality changed: both views are made again from the rules, which never stopped. */
   rebuild() { const m = this.map; m?.dispose(); this.build(); if (m) for (const k of ['tx', 'tz', 'tk', 'x', 'z', 'k']) this.map[k] = m[k]; if (this.nest) this.nest.open(this.war, this.nest.p); }
   resize() { this.map?.resize(innerWidth, innerHeight); }
@@ -57,7 +58,7 @@ export class WarGame {
   cancel() { if (this.mode === 'paint') this.drop(); this.mode = null; this.touches.clear(); }
   drop() { this.stroke = null; this.g.audio?.brush('end', { type: this.g.brush, len: 0, speed: 0 }); }
   begin() {
-    const at = this.placeAt(this.p.sx, this.p.sy), k = this.g.brush; if (at < 0) { this.mode = 'pan'; return; } if (this.wiping) { this.mode = 'wipe'; return; } this.picked = -1; this.mode = 'paint'; this.stroke = { k, list: [at], nest: this.nest ? this.nest.p : null, len: 0, why: '' }; this.g.audio?.brush('start', { type: k, len: 0, speed: 0 });
+    const at = this.placeAt(this.p.sx, this.p.sy), k = this.g.brush; if (at < 0) { this.mode = 'pan'; return; } if (this.wiping) { this.mode = 'wipe'; return; } this.picked = -1; this.mode = 'paint'; this.stroke = { k, list: [at], nest: !!this.nest, len: 0, why: '' }; this.g.audio?.brush('start', { type: k, len: 0, speed: 0 });
   }
   /** The stroke goes from place to place. Going back over the last one takes it off again. */
   extend(dx, dy) {
@@ -79,9 +80,9 @@ export class WarGame {
   share(d) { const S = this.war.S; S.share[0] = Math.round(Math.max(.1, Math.min(.8, S.share[0] + d)) * 100) / 100; }
 
   // ---------------------------------------------------------------- the two views
-  enterNest(p) { if (!this.war.S.nests[p]) return; this.cancel(); this.picked = -1; const c = this.war.S.nests[p].c; this.g.raise(() => { this.nv.open(this.war, p); this.nest = this.nv; }, c ? `The ${COLONY[c].tag.toLowerCase()} anthill` : 'Your anthill', `Under the ${low(PATCH[p].n)}`); }
-  leaveNest() { if (!this.nest) return; const p = this.nest.p; this.cancel(); this.nest = null; this.map.flyTo(PATCH[p].x, PATCH[p].y, this.map.tk); if (!this.g.ui.still) this.g.canvas.animate([{ opacity: .2 }, { opacity: 1 }], 260); }
-  look(p) { const g = patchOf(p); if (isRoom(p) && this.war.S.nests[g]) { if (!this.nest || this.nest.p !== g) this.enterNest(g); return; } this.leaveNest(); this.map.flyTo(PATCH[g].x, PATCH[g].y); }
+  enterNest(p) { if (!this.war.S.nests[p]) return; this.cancel(); this.picked = -1; const c = this.war.S.nests[p].c; this.g.raise(() => { this.nv.open(this.war, p); this.nest = this.nv; }, c ? `The ${COLONY[c].tag.toLowerCase()} anthill` : 'Your anthill', `Under the ${low(PATCH[p % NP].n)}`); }
+  leaveNest() { if (!this.nest) return; const p = this.nest.p % NP; this.cancel(); this.nest = null; this.map.flyTo(PATCH[p].x, PATCH[p].y, this.map.tk); if (!this.g.ui.still) this.g.canvas.animate([{ opacity: .2 }, { opacity: 1 }], 260); }
+  look(p) { const g = patchOf(p); if (isRoom(p) && this.war.S.nests[hillOf(p)]) { const h = hillOf(p); if (!this.nest || this.nest.p !== h) this.enterNest(h); return; } this.leaveNest(); this.map.flyTo(PATCH[g].x, PATCH[g].y); }
   menu() { this.cancel(); this.hud.menu(); }
   key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const U = this.g.ui, k = e.key; if (e.code === 'F11') { e.preventDefault(); this.g.toggleFullscreen(); return; } if (U.blocking) { U.key(e); return; } const A = document.activeElement, focus = A && A !== document.body && U.root.contains(A) && A.matches(':focus-visible');
@@ -99,7 +100,7 @@ export class WarGame {
 
   // ---------------------------------------------------------------- what happened, for eye and ear
   event(e) {
-    const W = this.war, U = this.g.ui, M = this.map, p = e.p, inNest = p !== undefined && isRoom(p), here = inNest ? this.nest && this.nest.p === patchOf(p) : !this.nest && p !== undefined, FX = this.nest ? this.stage.m.fx : null, C = (c) => COLONY[c].name, up = (s) => s[0].toUpperCase() + s.slice(1); let snd = e.type, gain = here ? 1 : 0;
+    const W = this.war, U = this.g.ui, M = this.map, p = e.p, inNest = p !== undefined && isRoom(p), here = inNest ? this.nest && this.nest.p === hillOf(p) : !this.nest && p !== undefined, FX = this.nest ? this.stage.m.fx : null, C = (c) => low(COLONY[c].name), up = (s) => s[0].toUpperCase() + s.slice(1); let snd = e.type, gain = here ? 1 : 0;
     if (inNest && here && ['clash', 'death', 'answer', 'store', 'hatch'].includes(e.type)) FX.event({ type: e.type, x: e.x, y: e.y, zone: 1 });
     switch (e.type) {
       case 'clash': case 'chomp': this.audio.heat = Math.min(1, this.audio.heat + (here ? .06 : 0)); if (here && !inNest && Math.random() < .35) M.burst(e.x, e.y, 3, 0xffe08a, 1.6, .07, 1.4, .35); break;
@@ -110,8 +111,8 @@ export class WarGame {
       case 'claim': { snd = null; if (inNest) { if (!e.c && here) { this.stage.m.fx.event({ type: 'roomdone', x: 0, y: -8, zone: 1 }); snd = 'sealed'; } else if (e.old === 0) { snd = 'breach'; U.toast(`They hold your ${low(nameOf(p))}`, 'bad'); } if (!e.c) U.toast(`${nameOf(p)} taken`, 'good'); gain = .8; break; } const q = PATCH[p]; if (!e.c) { M.sprite('star', q.x, q.y, 1.1); M.burst(q.x, q.y, 12, 0xffcf1f, 2.2, .1, 2.2, .9); snd = 'roomdone'; gain = .7; U.toast(`${q.n} is yours`, 'good'); } else if (e.old === 0) { snd = 'warn'; gain = .8; U.toast(`${up(C(e.c))} took ${q.n}`, 'bad'); } break; }
       case 'loot': if (!e.c) U.toast(`Their larder is yours: ${e.f} food`, 'good'); snd = 'store'; break; case 'young': if (!e.c) U.toast('Their young will grow up as your ants', 'good'); snd = 'hatch'; gain = 1; break;
       case 'dug': if (!e.c) { U.toast(inNest ? 'The short cut to the queen is open' : `A hole from ${PATCH[e.a].n} to ${PATCH[e.b].n}`, 'good'); snd = 'roomdone'; gain = .8; } else snd = null; break;
-      case 'settle': M.burst(PATCH[p].x, PATCH[p].y, 18, 0xc96b45, 3, .16, 3, 1); snd = e.c ? null : 'roomdone'; gain = 1; U.toast(e.c ? `${up(C(e.c))} has a new anthill: ${PATCH[p].n}` : 'Your princess has a home of her own', e.c ? 'info' : 'good'); break; case 'princess': if (e.c) return; U.toast('A princess is ready to land', 'good'); snd = 'hatch'; gain = 1; break;
-      case 'fall': M.shake = .7; M.burst(PATCH[p].x, PATCH[p].y, 40, 0xc96b45, 4, .2, 4, 1.2); snd = e.c ? 'beaten' : 'breach'; gain = 1; U.toast(e.c ? (e.last ? `${up(C(e.c))} is beaten` : `An anthill of ${low(C(e.c))} has fallen`) : 'One of your anthills has fallen', e.c ? 'good' : 'bad'); if (p === this.first && !e.c) this.first = W.nestsOf(0)[0] ?? -1; break;
+      case 'settle': M.burst(...hillAt(e.h), 18, 0xc96b45, 3, .16, 3, 1); snd = e.c ? null : 'roomdone'; gain = 1; U.toast(e.c ? W.hillOn(p, 0) >= 0 ? `${up(C(e.c))} has dug in next to you: ${PATCH[p].n}` : `${up(C(e.c))} has a new anthill: ${PATCH[p].n}` : 'Your princess has a home of her own', e.c ? 'info' : 'good'); break; case 'princess': if (e.c) return; U.toast('A princess is ready to land', 'good'); snd = 'hatch'; gain = 1; break;
+      case 'fall': M.shake = .7; M.burst(...hillAt(e.h), 40, 0xc96b45, 4, .2, 4, 1.2); snd = e.c ? 'beaten' : 'breach'; gain = 1; U.toast(e.c ? (e.last ? `${up(C(e.c))} is beaten` : `An anthill of ${low(C(e.c))} has fallen`) : 'One of your anthills has fallen', e.c ? 'good' : 'bad'); if (e.h === this.first && !e.c) this.first = W.nestsOf(0)[0] ?? -1; break;
       case 'house': U.toast(e.c ? `${up(C(e.c))} holds the whole house` : 'The whole house is yours: more food, and no more vacuum cleaner', e.c ? 'bad' : 'good'); snd = e.c ? 'warn' : 'roomdone'; gain = 1; break;
       case 'soon': this.soon = e.k; snd = 'warn'; gain = .7; break; case 'start': snd = e.k === 'rain' ? 'storm' : 'mower'; gain = .9; this.soon = e.k; break; case 'done': this.soon = null; snd = null; break; case 'over': snd = e.won ? 'flight' : 'lost'; gain = 1; break;
     }
@@ -130,12 +131,12 @@ export class WarGame {
     const W = this.war, S = W.S, t = performance.now(); if (this.alT > t) return this.al; this.alT = t + 250; const was = this.al, set = (o) => { if (was && was.key === o.key) { this.al = { ...was, ...o }; } else this.al = o; return this.al; };
     if (S.over) return set({ key: 'over', pri: 90, icon: S.over > 0 ? 'crown' : 'warn', title: S.over > 0 ? 'The war is won' : 'The war is lost', text: S.over > 0 ? 'The last enemy queen has fallen.' : 'Your last queen has fallen.' });
     const q = this.inside(); if (q >= 0) { const g = patchOf(q); if (!(this.seen[g] > S.t - 60) && this.g.settings.autoPause !== false && this.g.speed && !this.mode) { this.g.setSpeed(0); this.halted = S.t; } this.seen[g] = S.t; return set({ key: 'in' + g, pri: 92, icon: 'warn', p: q, title: 'They are inside', text: `Enemies are in your ${PATCH[g].n} anthill, at the ${low(nameOf(q))}. Bring guards home, and lead them down.${this.halted === S.t ? ' The clock is stopped so you can think.' : ''}` }); }
-    for (const p of W.nestsOf(0)) if (W.sieged(p)) return set({ key: 'cut' + p, pri: 86, icon: 'warn', p, title: 'You are cut off', text: `Enemies hold the ground over your ${PATCH[p].n} anthill. Lead the guards inside back up before they starve.` });
+    for (const h of W.nestsOf(0)) if (W.sieged(h)) { const p = h % NP; return set({ key: 'cut' + h, pri: 86, icon: 'warn', p, title: 'You are cut off', text: `Enemies hold the ground over your ${PATCH[p].n} anthill. Lead the guards inside back up before they starve.` }); }
     if (this.soon && SOON[this.soon]) { const s = SOON[this.soon]; return set({ key: 's' + this.soon, pri: 82, icon: this.soon === 'rain' ? 'rain' : 'warn', p: this.soon === 'vac' ? S.ev.p : undefined, title: S.ev.on ? { mower: 'The mower is here', vac: 'The vacuum is here', rain: 'It is raining' }[this.soon] : s[0], text: s[1] }); }
-    let hot = -1, hv = 0; for (let p = 0; p < NP; p++) if (S.owner[p] === 0) { const f = W.foes(p, 0), v = f - W.here(p, 0, 1) * .5; if (f > 1.5 && v > hv) { hv = v; hot = p; } } if (hot >= 0) { let c = 1, m = 0; for (let k = 1; k < 4; k++) if (W.here(hot, k) > m) { m = W.here(hot, k); c = k; } return set({ key: 'hit' + hot, pri: 70, icon: 'shield', p: hot, title: `Attack on ${PATCH[hot].n}`, text: `${m} ants of ${COLONY[c].name} are there against ${W.here(hot, 0, 1)} of your guards. Lead more in, or let it go.` }); }
+    let hot = -1, hv = 0; for (let p = 0; p < NP; p++) if (S.owner[p] === 0) { const f = W.foes(p, 0), v = f - W.here(p, 0, 1) * .5; if (f > 1.5 && v > hv) { hv = v; hot = p; } } if (hot >= 0) { let c = 1, m = 0; for (let k = 1; k < 4; k++) if (W.here(hot, k) > m) { m = W.here(hot, k); c = k; } return set({ key: 'hit' + hot, pri: 70, icon: 'shield', p: hot, title: `Attack on ${PATCH[hot].n}`, text: `${m} ants of ${low(COLONY[c].name)} are there against ${W.here(hot, 0, 1)} of your guards. Lead more in, or let it go.` }); }
     if (S.food[0] < 12) return set({ key: 'food', pri: 60, icon: 'food', title: 'The larder is empty', text: 'Lead foragers to rich ground and keep the way home open. Ants starve when nothing comes in.' });
     if (this.lesson) { this.al = null; return null; } if (this.nest) { const N = S.nests[this.nest.p]; if (N && N.c) { const r = [LARDER, NURSERY].find((r) => !N.loot[r]), G = this.nest.p; let raid = 0; for (let k = 0; k < NR; k++) raid += W.here(room(G, k), 0, 1); return set({ key: 'raid', pri: 40, icon: 'crown', title: raid ? 'On to the queen' : 'Two ways to the queen', text: raid ? 'Keep the pink trail strong as far as her room. She bites, so do not send them one by one.' : W.base(G, 0, 1) < 6 ? 'Gather guards on the ground above first. Then drag Guard from the top down through the rooms.' : r ? 'The larder side is short. The nursery side has their guards, and young you can raise as yours.' : 'Dig straight down from the way in, or go on through the rooms.' }); } }
-    else { for (const g in S.nests) { const N = S.nests[g]; if (N.c && S.owner[g] === 0) return set({ key: 'go' + g, pri: 42, icon: 'crown', p: +g, title: 'Their door is yours', text: `You hold the ground over ${low(COLONY[N.c].name)}'s anthill at ${PATCH[g].n}. Tap it to go inside.` }); } if (S.prin[0] && W.land[0] > 3 && W.nestsOf(0).length < 4) return set({ key: 'prin', pri: 41, icon: 'crown', title: 'A princess is waiting', text: 'Tap a place you hold, away from your other anthills, and land her there.' }); }
+    else { for (const h in S.nests) { const N = S.nests[h], g = h % NP; if (N.c && S.owner[g] === 0) return set({ key: 'go' + h, pri: 42, icon: 'crown', p: g, title: W.hillOn(g, 0) >= 0 ? 'You share this square' : 'Their door is yours', text: W.hillOn(g, 0) >= 0 ? `A ${COLONY[N.c].tag.toLowerCase()} anthill stands next to yours at ${PATCH[g].n}. Gather guards there, tap the square and go inside before it grows.` : `You hold the ground over ${low(COLONY[N.c].name)}'s anthill at ${PATCH[g].n}. Tap it to go inside.` }); } if (S.prin[0] && W.land[0] > 3 && W.nestsOf(0).length < 4) return set({ key: 'prin', pri: 41, icon: 'crown', title: 'A princess is waiting', text: 'Tap a place you hold to land her there. With four guards to cover her she can also land beside an enemy anthill.' }); }
     this.al = null; return null;
   }
 
