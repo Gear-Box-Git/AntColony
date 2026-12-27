@@ -1,6 +1,6 @@
 // Scent trails. Each trail is a chain of small nodes that ants smell their way along.
 // Nodes fade by themselves, and every ant that comes home loaded tops up the ones she walks over.
-import { GATHER, GUARD, DIG, KEEP, FAINT, NODE_GAP, KEEP_R, LAWN_X, LAWN_G, SCENT_COST } from './constants.js';
+import { GATHER, GUARD, DIG, KEEP, MILD, MILD_LAY, FAINT, NODE_GAP, KEEP_R, LAWN_X, LAWN_G, SCENT_COST } from './constants.js';
 
 export class Trails {
   constructor(sim) {
@@ -93,7 +93,7 @@ export class Trails {
   link(a, b) { if (a === b) return; if (!a.l.includes(b.id)) a.l.push(b.id); if (!b.l.includes(a.id)) b.l.push(a.id); }
   remove(n) {
     for (const i of n.l) { const o = this.nodes.get(i); if (o) o.l = o.l.filter((q) => q !== n.id); }
-    this.nodes.delete(n.id); this.ver++;
+    this.nodes.delete(n.id); if (n.t !== MILD) this.ver++; // mild scent comes and goes all the time: the drawing picks that up on its own beat
     if (n.t === KEEP) this.sim.keepChanged = true;
   }
   /** Wipe out a circle (mower, eraser). */
@@ -118,7 +118,19 @@ export class Trails {
     this.routeT -= dt;
     if (this.routeT <= 0) { this.routeT = .6; this.route(); }
   }
-  boost(id, a) { const n = this.nodes.get(id); if (n) n.s = Math.min(1, n.s + a); }
+  boost(id, a) { const n = this.nodes.get(id); if (n) n.s = n.t === MILD ? Math.max(n.s, Math.min(MILD_LAY.max, n.s + a)) : Math.min(1, n.s + a); }
+  /** An ant leaves a little scent where she walks, or adds to what is there. Returns the spot, which is `last` until she has got far enough from it. */
+  mild(x, y, last, loaded, force = false) {
+    const M = MILD_LAY, p = last ? this.nodes.get(last) : null;
+    if (p && !force && (p.x - x) ** 2 + (p.y - y) ** 2 < M.gap ** 2) return last;
+    let n = this.near(MILD, 0, x, y, .8);
+    if (n && n === p) { if (!force) return last; }
+    else if (n) { const top = loaded ? M.max : M.seekMax; n.s = Math.max(n.s, loaded ? M.load : 0, Math.min(top, n.s + (loaded ? M.loadUp : M.seekUp))); }
+    else { n = { id: this.nextId++, t: MILD, z: 0, x, y, s: loaded ? M.load : M.seek, l: [], d: 1e9, p: 0, m: 0, fresh: 0 }; this.nodes.set(n.id, n); }
+    if (Math.hypot(n.x, n.y - this.sim.map.doorG) < 1.2) n.door = 1;
+    if (p) this.link(p, n);
+    return n.id;
+  }
 
   blocked(x, y, pad = 0) {
     for (const n of this.keeps) if ((n.x - x) ** 2 + (n.y - y) ** 2 < (KEEP_R + pad) ** 2) return true;
@@ -127,7 +139,7 @@ export class Trails {
   /** Work out, for every lawn node, the way home and its weakest link. */
   route() {
     this.keeps = []; for (const n of this.nodes.values()) if (n.t === KEEP && n.z === 0) this.keeps.push(n);
-    for (const t of [GATHER, GUARD]) {
+    for (const t of [GATHER, GUARD, MILD]) {
       const heap = [];
       for (const n of this.nodes.values()) if (n.t === t && n.z === 0) {
         n.d = 1e9; n.p = 0; n.m = 0; n.via = null; n.b = this.keeps.length ? this.blocked(n.x, n.y, .7) : false;
@@ -137,7 +149,7 @@ export class Trails {
         let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i].d < heap[bi].d) bi = i;
         const n = heap[bi]; heap[bi] = heap[heap.length - 1]; heap.pop();
         for (const i of n.l) {
-          const o = this.nodes.get(i); if (!o || o.z !== 0) continue;
+          const o = this.nodes.get(i); if (!o || o.z !== 0 || (t === MILD && o.s < FAINT)) continue; // the lines of ants still searching are no way to anywhere
           if (o.b) { // jump over the forbidden stretch and look for a way round
             const far = this.across(o, n);
             for (const f of far) {

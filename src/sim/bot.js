@@ -100,7 +100,7 @@ export class Bot {
   gather() {
     const s = this.s, T = s.threats, c = s.jobCounts();
     if (s.recall || s.plug.want || T.mower || s.wx.t === 'storm' || !c[2]) return false;
-    const eat = Math.max(1, s.eatRate || 1), days = s.food / eat, live = s.options.filter((o) => o.m > .3 && o.s.amt > 5 && o.need), beetle = T.big.find((b) => b.st === 'sit');
+    const eat = Math.max(1, s.eatRate || 1), days = s.food / eat, live = s.options.filter((o) => !o.mild && o.m > .3 && o.s.amt > 5 && o.need), beetle = T.big.find((b) => b.st === 'sit');
     const worth = (q) => (q.store === 'food' ? (days < 2 ? 3 : days < 6 ? 1.4 : .5) * Math.min(q.amt, 90) / 30 : q.store === 'dew' ? (s.dew < 8 ? 3 : s.dew < s.dewCap * .5 ? .9 : .2) : s.shrooms < 40 ? .9 : 0) / (6 + Math.hypot(q.x, q.y));
     const cap = this.care === 0 ? 1 : Math.max(1, Math.min(7, Math.round(c[2] / 12))), dry = s.dew < 6 && !live.some((o) => o.s.store === 'dew');
     if (live.length >= cap + (dry ? 1 : 0) || (s.scent < 25 && live.length && !dry)) return false;

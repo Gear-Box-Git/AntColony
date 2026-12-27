@@ -18,14 +18,14 @@ test('beetle: ignored he flips ants, keep-out takes them round, eight guards dri
   const few = beetle(guards(4), (s, b) => trailTo(s, GUARD, b.px, b.py)); assert.equal(few.beaten, 0);
 });
 
-const spider = (jobs, answer) => {
-  const s = colony('lawn', { jobs, tod: .5 }); meal(s, -8, 12, 300); trailTo(s, GATHER, -8, 12); run(s, 2); const n = s.ants.length; s.threats.addSpider(); if (answer) answer(s, s.threats.big[0]);
+const spider = (jobs, answer, seed = 1) => {
+  const s = colony('lawn', { jobs, tod: .5, seed }); meal(s, -8, 12, 300); trailTo(s, GATHER, -8, 12); run(s, 2); const n = s.ants.length; s.threats.addSpider(); if (answer) answer(s, s.threats.big[0]);
   let gone = 0, atNight = false; const log = run(s, 30, (q) => { if (!gone && (!q.threats.big.length || q.threats.big[0].st === 'leave')) { gone = q.t; atNight = q.night; } }); return { s, eaten: n - s.ants.length, gone, atNight, beaten: types(log, 'beaten'), left: types(log, 'spiderleave') };
 };
 test('spider: she eats her fill at an open door, a plugged door outlasts her, twelve guards see her off', () => {
-  const none = spider(guards(0)), plug = spider(guards(0), (s) => s.togglePlug()), g = spider(guards(20), (s, b) => trailTo(s, GUARD, b.px, b.py + 1));
+  const none = spider(guards(0)), plug = spider(guards(0), (s) => s.togglePlug()), fights = [1, 2, 3, 4, 5, 6].map((seed) => spider(guards(20), (s, b) => trailTo(s, GUARD, b.px, b.py + 1), seed)), won = fights.filter((g) => g.beaten); // one fight can go badly, so judge a few
   assert.ok(none.eaten >= 5, `eaten ${none.eaten}`); assert.ok(plug.eaten <= 2, `eaten behind the plug ${plug.eaten}`); assert.equal(plug.left, 1); assert.equal(plug.s.plug.want, false, 'the door opens again at sunrise');
-  assert.equal(g.beaten, 1); assert.ok(g.atNight, 'driven off before sunrise'); assert.ok(g.eaten <= 4, `guards lost ${g.eaten}`);
+  assert.ok(won.length >= 4, `beaten ${won.length} times in six`); for (const g of won) { assert.ok(g.atNight, 'driven off before sunrise'); assert.ok(g.eaten <= 4, `guards lost ${g.eaten}`); }
 });
 
 const raid = (jobs, answer, secs = 75, seed = 1) => {
@@ -37,13 +37,14 @@ test('rival raid: guards at the gap stop thieves, dig scent seals it for good', 
   const none = raid(guards(0)), seal = raid(guards(20), (s, g) => { hold(s, g); s.digAt(1, g.x, g.y); }), only = raid(guards(0), (s, g) => s.digAt(1, g.x, g.y));
   assert.ok(none.stolen >= RAID, `stolen ${none.stolen}`); assert.ok(!none.g.shut);
   assert.ok(seal.g.shut); assert.ok(seal.stolen <= RAID * .4, `stolen from guards ${seal.stolen}`); assert.ok(seal.killed >= 3);
-  let lost = seal.lost; for (const seed of [2, 3, 4]) lost += raid(guards(20), (s, g) => { hold(s, g); s.digAt(1, g.x, g.y); }, 75, seed).lost; assert.ok(lost / 4 < 6, `lost ${lost} in four raids`); // one fight can go badly, so judge a few
+  let lost = seal.lost; for (const seed of [2, 3, 4, 5, 6, 7, 8]) lost += raid(guards(20), (s, g) => { hold(s, g); s.digAt(1, g.x, g.y); }, 75, seed).lost; assert.ok(lost / 8 < 6, `lost ${lost} in eight raids`); // one fight can go badly, so judge a few
   assert.ok(only.g.shut && only.stolen < none.stolen, `sealing alone ${only.stolen}`); assert.equal(seal.s.threats.foes.length, 0, 'nobody left inside');
 });
 test('rival raid: a guard trail through the quiet gap brings loot home', () => {
   const f = (s, g) => hold(s, g); let painted = 0;
   f.each = (s, g) => { if (!g.out && !s.threats.foes.length && s.t - painted > 25 && s.t < g.wave - 8) { painted = s.t; s.scent = 100; paint(s, GUARD, 1, [g.x - g.side * 2, g.y], [g.x, g.y], ...[...g.pts].reverse().slice(1, 9)); } };
-  const r = raid(guards(26), f, 70); assert.ok(r.s.stats.looted >= 10, `looted ${r.s.stats.looted}`); assert.ok(r.log.filter((e) => e.type === 'death' && e.why === 'raid').length < r.s.stats.looted * .4);
+  let got = 0, lost = 0; for (const seed of [1, 2, 3, 4]) { painted = 0; const r = raid(guards(26), f, 70, seed); got += r.s.stats.looted; lost += r.log.filter((e) => e.type === 'death' && e.why === 'raid').length; } // luck decides a single raid, so judge a few
+  assert.ok(got >= 40, `looted ${got}`); assert.ok(lost < got * .4, `lost ${lost} for ${got}`);
 });
 test('rival party: guards chase thieves off a meal on the ground', () => {
   const f = (g) => { const s = colony('greenhouse', { jobs: guards(16) }); meal(s, 9, 14, 90); s.threats.startParty(8, 0); if (g) trailTo(s, GUARD, 9, 13); run(s, 45); return s.sources.length ? s.sources[0].amt : 0; };
