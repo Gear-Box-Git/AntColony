@@ -38,7 +38,7 @@ try {
   if (log.length) throw new Error('The page reported errors');
 } catch (e) { code = 1; console.error('FAILED: ' + e.message); }
 for (const l of log) console.error(l);
-if (ws) await send('Browser.close').catch(() => {});
+if (ws) send('Browser.close').catch(() => {});   // the game closes without answering
 for (let k = 0; k < 40 && exited === null; k++) await wait(250);
 if (exited === null) { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(app.pid), '/t', '/f']); else app.kill('SIGKILL'); await wait(2000); }
 process.exit(code);
