@@ -9,6 +9,7 @@ import { Creatures } from '../render/creatures.js';
 import { Ribbons } from '../render/ribbons.js';
 import { Fx } from '../render/fx.js';
 import { PATCH, NP, EDGE, COLONY, GATHER, isRoom, hillAt } from './places.js';
+import { MILD } from '../sim/constants.js';
 import { flatSim, Cast, Paths, WAR_COL } from './fake.js';
 
 const TOP = .28, FLOOR = { carpet: 0xe9a27c, tile: 0xf3e6d4, wood: 0xc98348, path: 0xcdb6a6, deck: 0xb9794a, soil: 0x8a4a34, grass: 0x55b04e, moss: 0x3f8f55, lawn: 0x66c254, sand: 0xf2d28a };
@@ -116,7 +117,7 @@ export class MapView {
   }
   /** The player's trails in the colours of the brushes, rivals' in their own, and the stroke in hand. */
   trailList(war, stroke) {
-    const S = war.S, L = []; for (const k in S.trails) { const t = S.trails[k]; if (isRoom(t.a) || isRoom(t.b)) continue; L.push({ key: k, t: t.k, s: t.mild ? t.s * .55 : t.s, c: t.c ? WAR_COL[t.c] : null, pts: this.way(t.a, t.b, t.c ? .95 : t.k === GATHER ? .3 : -.3) }); }
+    const S = war.S, L = []; for (const k in S.trails) { const t = S.trails[k]; if (isRoom(t.a) || isRoom(t.b)) continue; L.push({ key: k, t: t.mild ? MILD : t.k, s: t.s, c: t.c ? WAR_COL[t.c] : null, pts: this.way(t.a, t.b, t.c ? .95 : t.mild ? 1 : t.k === GATHER ? .3 : -.3) }); }
     if (stroke && !stroke.nest) { const l = stroke.list; for (let i = 0; i < l.length - 1; i++) if (!isRoom(l[i]) && !isRoom(l[i + 1])) L.push({ key: 'new' + i, t: stroke.k, s: 1, fresh: 1, pts: this.way(l[i], l[i + 1], SIDE[stroke.k] / 2) }); const e = PATCH[l[l.length - 1]]; if (stroke.k !== 3 && stroke.x !== undefined && e && hypot(stroke.x - e.x, stroke.y - e.y) > .6) L.push({ key: 'tip', t: stroke.k, s: .7, fresh: 1, pts: [[e.x, e.y], [stroke.x, stroke.y]] }); }
     for (const q in S.keep) { const [c, p] = q.split(':').map(Number); if (c || p >= NP) continue; L.push({ key: 'k' + q, t: 3, s: .35 + .65 * S.keep[q] / 40, pts: ring(PATCH[p]) }); } if (stroke && stroke.k === 3 && !stroke.nest) for (const p of stroke.list) if (p < NP) L.push({ key: 'kn' + p, t: 3, s: 1, pts: ring(PATCH[p]) });
     return L;

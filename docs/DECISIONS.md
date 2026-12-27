@@ -43,5 +43,7 @@ Where the concept left something open, this is what was chosen and why.
 - **You start with a small blue neighbour.** It makes the first invasion short and close to home, before the big colonies arrive.
 - **A princess can land beside an enemy** if four of your guards cover her. That is the bold way to open a front.
 - **Idle foragers scout and leave a mild trail** that grows with use. A painted trail is always served first.
+  The numbers are the ones the year uses (`MILD_LAY`).
+- **A hurt queen does not heal while enemies are in her tunnels.** A first attack that falls short still counts for the second.
 - **Wars must end.** From 6 minutes on, rivals take worse and worse odds. After 18 minutes they found no new anthills and stop ganging up on the leader.
 - **All colonies meet the mower, the vacuum and the rain.** They are the only thing that treats everybody the same.

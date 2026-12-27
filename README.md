@@ -15,7 +15,7 @@ Raise one queen and a few workers through a 60-day year, then send your princess
 ### The long war
 
 Four ant colours fight over a house and its backyard, 25 squares in all. Every square has room for two anthills. Lead guards into an enemy anthill,
-fight room by room and take the queen. Choose **The long war** on the title screen. It takes about 40 minutes and is saved apart from your year.
+fight room by room and take the queen. Choose **The long war** on the title screen. It takes about half an hour and is saved apart from your year.
 
 | The house and yard | Two anthills in one square | Inside an enemy anthill |
 |---|---|---|

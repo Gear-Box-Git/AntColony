@@ -2,11 +2,12 @@
 // All state that must survive a save is in `this.S`, which is plain JSON. Everything else is worked out again each step.
 import { GATHER, GUARD, KEEP, NONE, PATCH, NP, NR, PLACES, ROOMS, EDGE, DOOR, POST, LARDER, NURSERY, QUEEN, floorOf, room, isRoom, hillOf, patchOf, roomOf, patchId, hillAt, ekey } from './places.js';
 import { LEVELS } from './levels.js';
+import { MILD_LAY } from '../sim/constants.js';
 
 export { LEVELS };
 export const PAINT = [7, 9, 18, 8];                 // scent for one step of a trail, one wall, one place kept shut
 const FADE = [70, 55], RIVAL_SHARE = [.4, .44, .4, .38], HP = [2, 6], BITE = [.7, 2], FAINT = .06, HAUL = 2, EGG = 1.2;
-const MILD = .28, MILD_MOST = .6;                    // scent laid by scouts: how it starts, and how strong walking can make it
+const MILD = MILD_LAY.load, MILD_MOST = MILD_LAY.max, MILD_AGAIN = MILD_LAY.loadUp, MILD_WALK = MILD_LAY.walkUp, MILD_FADE = 102; // the scent foragers lay by themselves is the same as in the year
 const LAWN = new Set(['lawn', 'sand']), CARPET = ['Living room', 'Playroom', 'Bedroom'].map(patchId), OUT = (p) => p < NP && !PATCH[p].house;
 export const EVENT = { mower: 'mower', vac: 'vac', rain: 'rain' };
 const tkey = (c, a, b, k) => `${c}:${a}>${b}:${k}`, slot = (p, c, k) => p * 8 + c * 2 + k;
@@ -134,7 +135,7 @@ export class War {
     const rain = S.ev.k === 'rain' && S.ev.on;
     // painted scent is answered first: what scouts lay only gets the foragers that are left over
     const keys = Object.keys(S.trails); for (const k of [...keys.filter((q) => !S.trails[q].mild), ...keys.filter((q) => S.trails[q].mild)]) {
-      const t = S.trails[k], kind = t.k === GUARD ? 1 : 0; t.s -= dt * (rain && OUT(t.a) ? 5 : 1) * (t.c === 0 && this.has('memory') ? .65 : 1) / FADE[kind];
+      const t = S.trails[k], kind = t.k === GUARD ? 1 : 0; t.s -= dt * (rain && OUT(t.a) ? 5 : 1) * (t.c === 0 && this.has('memory') ? .65 : 1) / (t.mild ? MILD_FADE : FADE[kind]);
       if (t.s < FAINT || !this.pass(t.a, t.b)) { delete S.trails[k]; continue; }
       t.why = ''; if (this.kept(t.c, t.a)) { t.why = 'Held by Keep out'; continue; } if (!kind && this.want(t.b, t.c) <= 0) { t.why = 'Enough foragers there'; continue; }
       const pool = idle.get(slot(t.a, t.c, kind)), spare = pool ? pool.length : 0, stay = kind || this.hillOn(t.a, t.c) >= 0 ? 0 : Math.max(0, this.need(t.a) - (this.base(t.a, t.c, 0) - spare));
@@ -149,7 +150,7 @@ export class War {
     const from = homes[(this.rnd() * homes.length) | 0], a = this.at[from].find((x) => x.c === c && !x.k && x.b === from && x.st === 'idle' && !x.dead); if (!a) return false;
     const seen = new Map([[from, [from]]]), q = [from]; let best = null, bv = 0;
     for (let i = 0; i < q.length; i++) { const l = seen.get(q[i]); if (l.length > 4) break; for (const n of EDGE[q[i]].keys()) { if (n >= NP || seen.has(n) || !this.pass(q[i], n) || S.wild[n] || this.foes(n, c) > 0) continue; const w = [...l, n]; seen.set(n, w); const free = S.owner[n] < 0; if (S.owner[n] === c) q.push(n); else if (!free) continue; if (this.base(n, c, 0) >= this.need(n)) continue; const v = (PATCH[n].food + 2 + (free ? 2 : 0)) / w.length * (.5 + this.rnd()); if (v > bv) { bv = v; best = w; } } }
-    if (!best) return false; for (let i = 0; i < best.length - 1; i++) { const k = tkey(c, best[i], best[i + 1], GATHER), o = S.trails[k]; if (!o) S.trails[k] = { c, a: best[i], b: best[i + 1], k: GATHER, s: MILD, acc: 0, n: 0, why: '', mild: 1 }; else if (o.mild) o.s = Math.min(MILD_MOST, o.s + .06); }
+    if (!best) return false; for (let i = 0; i < best.length - 1; i++) { const k = tkey(c, best[i], best[i + 1], GATHER), o = S.trails[k]; if (!o) S.trails[k] = { c, a: best[i], b: best[i + 1], k: GATHER, s: MILD, acc: 0, n: 0, why: '', mild: 1 }; else if (o.mild) o.s = Math.min(MILD_MOST, o.s + MILD_AGAIN); }
     a.b = best[best.length - 1]; a.st = 'go'; this.steps(a, best); if (!c) this.say('scout', { p: from, x: a.x, y: a.y }); return true;
   }
   hurt(a, d) { const S = this.S; a.hp -= d * (this.kept(a.c, a.p) ? .6 : S.owner[a.p] === a.c ? .85 : 1); a.hit = S.t; if (a.hp <= 0 && !a.dead) { a.dead = 1; this.say('death', { c: a.c, p: a.p, x: a.x, y: a.y }); if (a.c) S.stats.beaten++; else S.stats.lost++; } }
@@ -172,7 +173,7 @@ export class War {
     if (d > v) { a.x += dx / d * v; a.y += dy / d * v; return; }
     a.x = w[0]; a.y = w[1]; a.w.shift(); if (w[2] === undefined) return;
     if (!this.pass(a.p, w[2])) { a.w = []; a.b = a.p; a.st = 'idle'; a.f = 0; return; }
-    if (a.f) { const t = S.trails[tkey(a.c, w[2], a.p, GATHER)]; if (t) t.s = Math.min(Math.max(t.s, t.mild ? MILD_MOST : 1), t.s + (t.mild ? .05 : .035)); } a.p = w[2]; a.x = w[3]; a.y = w[4];
+    if (a.f) { const t = S.trails[tkey(a.c, w[2], a.p, GATHER)]; if (t) t.s = Math.min(Math.max(t.s, t.mild ? MILD_MOST : 1), t.s + (t.mild ? MILD_AGAIN : .035)); } else if (!a.k) { const t = S.trails[tkey(a.c, a.p, w[2], GATHER)]; if (t && t.mild) t.s = Math.max(t.s, Math.min(MILD_MOST, t.s + MILD_WALK)); } a.p = w[2]; a.x = w[3]; a.y = w[4];
   }
   /** Arrived, or standing about: decide what is next. */
   rest(a, dt) {
@@ -191,7 +192,7 @@ export class War {
   }
   stepNest(o, p, dt) {
     const S = this.S, c = o.c, q = room(p, QUEEN), rival = c && S.bot[c]; o.cd -= dt; if (o.hp <= 0) { this.fall(p, o.by); return; }
-    if (this.foes(q, c)) { if (o.cd <= 0) { let n = null, d = 2.6; for (const a of this.at[q]) if (a.c !== c && !a.dead) { const e = Math.hypot(a.x - o.x, a.y - o.y); if (e < d) { d = e; n = a; } } if (n) { o.cd = .8; this.hurt(n, 3); } } } else o.hp = Math.min(o.max, o.hp + dt * 2);
+    if (this.foes(q, c)) { if (o.cd <= 0) { let n = null, d = 2.6; for (const a of this.at[q]) if (a.c !== c && !a.dead) { const e = Math.hypot(a.x - o.x, a.y - o.y); if (e < d) { d = e; n = a; } } if (n) { o.cd = .8; this.hurt(n, 3); } } } else if (o.hp < o.max && ![DOOR, POST, LARDER, NURSERY].some((r) => this.foes(room(p, r), c) > 0)) o.hp = Math.min(o.max, o.hp + dt * 2); // she heals once her tunnels are clear
     if (this.sieged(p)) { o.siege = (o.siege || 0) + dt; if (o.siege > 45 && this.rnd() < dt * .35) { const a = S.ants.find((x) => x.c === c && isRoom(x.p) && hillOf(x.p) === p && !x.dead); if (a) { a.dead = 1; this.say('hungry', { c, p: a.p, x: a.x, y: a.y }); } } return; } o.siege = 0;
     if (S.food[c] > EGG && this.pop[c] < this.most(c)) o.acc += dt * .62 * Math.min(1, .3 + this.land[c] * .12) * (rival ? LEVELS[S.level].grow * (c === 3 ? 1.2 : 1) : 1) * (PATCH[p % NP].n === 'Compost' ? 1.5 : 1) * (S.owner[room(p, NURSERY)] === c ? 1 : .4) * (c === 0 && this.has('warm') ? 1.3 : 1);
     if (o.acc >= 1) {

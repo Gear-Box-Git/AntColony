@@ -96,10 +96,12 @@ counted once a step, and lawn paths use a small heap (the old search caused sing
 
 | Level | Wars | Won | Lost | Not over after 90 minutes | Won in, middle war |
 |---|---|---|---|---|---|
-| Gentle | 16 | 12 | 4 | 0 | 40 min |
-| Normal | 24 | 19 | 5 | 0 | 40 min |
-| Wild | 24 | 5 | 19 | 0 | 28 min |
+| Gentle | 16 | 10 | 6 | 0 | 43 min |
+| Normal | 24 | 18 | 6 | 0 | 31 min |
+| Wild | 24 | 6 | 18 | 0 | 30 min |
 | Normal, idle | 12 | 0 | 12 | 0 | |
+
+These are small samples: a second set of the same size can differ by a few wars.
 
 The computer player gets no quiet start. A person does: rivals leave you alone for 300, 260 or 180 seconds. It also never plans ahead, so a person should do better than this.
 A step costs about .04 ms with 140 ants.

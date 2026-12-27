@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { War, LEVELS } from '../src/war/rules.js';
-import { PATCH, NP, PLACES, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, LARDER, QUEEN, NURSERY, room, hillOf, patchId, ekey } from '../src/war/places.js';
+import { PATCH, NP, PLACES, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, POST, LARDER, QUEEN, NURSERY, room, hillOf, patchId, ekey } from '../src/war/places.js';
 
 const P = patchId, HOME = P('Back lawn'), run = (w, s, dt = 1 / 30) => { for (let i = 0; i < s / dt; i++) w.step(dt); };
 /** A war in which nobody but the player does anything. */
@@ -54,4 +54,8 @@ test('a saved war goes on exactly as it would have', () => {
 test('old saves and odd keys do no harm', () => { const w = new War({ seed: 3 }), o = JSON.parse(w.save()); delete o.aim; delete o.look; const q = War.load(o); assert.doesNotThrow(() => run(q, 20, .1)); assert.ok(ekey(3, 1) === '1-3'); });
 for (const level of Object.keys(LEVELS)) test(`whole wars on ${level} stay sound to the end`, () => {
   for (const seed of [2, 9]) { const w = new War({ level, seed }); w.S.bot[0] = 1; while (!w.S.over && w.S.t < 1500) { w.step(.1); w.events.length = 0; if (w.tick % 500) continue; assert.ok(w.S.ants.length < 520); for (const a of w.S.ants) { assert.ok(Number.isFinite(a.x + a.y), 'an ant is somewhere'); assert.ok(a.p >= 0 && a.p < PLACES); if (a.p < NP) assert.ok(Math.abs(a.x) < 24 && Math.abs(a.y) < 17, `${PATCH[a.p].n} ${a.x} ${a.y}`); } assert.ok(w.S.food.every((f) => f >= 0 && f <= 400)); assert.ok(w.S.scent >= 0); } }
+});
+test('a hurt queen does not heal while enemies are in her tunnels', () => {
+  const w = quiet(), h = HOME + NP; w.settleNest(h, 1); const N = w.S.nests[h]; w.S.ants = w.S.ants.filter((a) => a.c === 0 && a.k); const a = w.S.ants[0]; a.p = a.b = room(h, POST); a.st = 'idle'; a.w = []; N.hp = 20; w.S.ants = [a]; w.S.nests[h].acc = -1e9; run(w, 5);
+  assert.ok(N.hp <= 20, 'she stays hurt'); a.dead = 1; run(w, 5); assert.ok(N.hp > 20, 'then she heals');
 });
