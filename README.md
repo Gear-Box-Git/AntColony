@@ -15,6 +15,8 @@ All pictures are from the running game. Every mesh, texture, sound and tune is m
 
 ## Play it on Windows
 
+Finished versions are on the [Releases page](https://github.com/Gear-Box-Git/AntColony/releases).
+
 - **AntColony-1.0.0.exe**: double-click it. Nothing is installed.
 - **AntColony-1.0.0-windows.zip**: extract it all, then open `Ant Colony.exe`.
 
@@ -44,6 +46,13 @@ Needs Node 22 or newer.
     npm run balance   # plays many years and prints a table (add a garden name to do one)
     npm run app       # the desktop version
     npm run dist      # the Windows .exe and .zip, in release/ (on Linux too)
+
+## Windows builds on GitHub
+
+GitHub tests the game, builds the .exe and .zip and checks that both open, for every pull request and every change to `main`.
+The files are at the bottom of each run on the [Actions page](https://github.com/Gear-Box-Git/AntColony/actions/workflows/windows.yml).
+
+To publish a release, set the new `version` in `package.json` on `main`. Then open the Actions page, choose **Run workflow**, tick **Publish a release** and run it.
 
 ## More
 
