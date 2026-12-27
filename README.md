@@ -1,6 +1,7 @@
 # Ant Colony
 
 A colony game about painting scent trails. You never order an ant about: you paint a trail, and the ants decide to follow it.
+Gatherers with nothing to do search by themselves and leave a mild scent, but your trails always come first.
 Raise one queen and a few workers through a 60-day year, then send your princesses off to found new nests.
 
 ![The back lawn on day 25](docs/shots/lawn.jpg)

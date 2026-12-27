@@ -1,10 +1,11 @@
 // Scent trails drawn as glossy painted ribbons. Width and colour follow each node's strength, small moving
-// symbols say which scent it is, and the ribbon ripples while it is wet paint.
+// symbols say which scent it is, and the ribbon ripples while it is wet paint. The mild scent the gatherers lay by
+// themselves is a thin line of pale dots that closes up as more of them walk it.
 import * as THREE from 'three';
 import { moundH, zOf, NEST_D, HOLE_GLSL } from './space.js';
 import { PAL } from './materials.js';
 
-const COL = [PAL.gather, PAL.guard, PAL.dig, PAL.keep], SUB = 3, MAXV = 24000, CAP = [.05, .35, .7, 1.1]; // CAP: angles of the round ends
+const COL = [PAL.gather, PAL.guard, PAL.dig, PAL.keep, 0xfff0b0], SUB = 3, MAXV = 24000, CAP = [.05, .35, .7, 1.1]; // CAP: angles of the round ends
 const VERT = `attribute vec4 aData; attribute vec3 color; varying vec4 vD; varying vec3 vC; varying vec3 vW; varying vec3 vN2;
 #include <fog_pars_vertex>
 void main(){ vD=aData; vC=color; vN2=normal; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;
@@ -23,7 +24,14 @@ float sym(vec2 p, float t){
 void main(){
   float ty=floor(vD.z*.5+.001), s=vD.z-ty*2., e=abs(vD.y);
   float edge=1.-smoothstep(.86,1.,e); if(edge<.02) discard;
-  if(uHole>.5 && ty<2.5 && vW.y>.2 && (-vW.z<hole_(vW.x)-.02 || (-vW.z<1.2 && abs(vW.x)<1.5))) discard;   // no paint on thin air: the way in is open, unless keep-out closes it
+  if(uHole>.5 && (ty<2.5 || ty>3.5) && vW.y>.2 && (-vW.z<hole_(vW.x)-.02 || (-vW.z<1.2 && abs(vW.x)<1.5))) discard;   // no paint on thin air: the way in is open, unless keep-out closes it
+  if(ty>3.5){ // mild scent: soft dots, joining into a line
+    float q=(fract(vD.x/.62)-.5)*.62, dot_=1.-smoothstep(.10,.19,length(vec2(q,vD.y*.17))), line=1.-smoothstep(.35,1.,e);
+    gl_FragColor=vec4(vC*mix(1.,.62,uNight), mix(dot_,max(dot_,line*.75),smoothstep(.2,.5,s))*smoothstep(.02,.4,s)*.85);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+    return;
+  }
   vec3 c=mix(vC*.93,vC*1.04,smoothstep(1.,.7,e)); c+=.05*smoothstep(.3,.1,abs(vD.y+.45))*s;
   float gap=2.8, k=vD.x-(ty<2.5?uT*.9:0.), cell=floor(k/gap), u=k-(cell+.5)*gap;
   float d=sym(vec2(u,vD.y*.46),ty), m=1.-smoothstep(.028,.05,d);
@@ -88,7 +96,7 @@ export class Ribbons {
         if (zone === 0 && type !== 3) { const v = y - G, ax = up ? .5 : .98, ay = up ? .5 : v > 0 ? 1.18 : 1.67, r = Math.hypot(x / ax, v / ay); if (r < 1) { const o = c[0].door ? 1 : -1, ux = x + dx * o * (1 - r), uy = v + dy * o * (1 - r), m = Math.hypot(ux / ax, uy / ay) || 1, d = Math.hypot(ux, uy) || 1; x = ux / m; y = G + uy / m; dx = ux / d * o; dy = uy / d * o; atRim = true; } }
         along += Math.hypot(x - px, y - py); px = x; py = y;
         const s = p1.s + (p2.s - p1.s) * t, f = (p1.fresh || 0) + ((p2.fresh || 0) - (p1.fresh || 0)) * t;
-        const w = (type === 3 ? .62 : .26 + .3 * Math.sqrt(s)) * (1 + f * .16), first = !i && !k, final = i === n - 2 && k === SUB, cap = (first || final) && !((first ? c[0] : c[n - 1]).l?.length > 1) && !atRim;
+        const w = (type === 3 ? .62 : type === 4 ? .2 : .26 + .3 * Math.sqrt(s)) * (1 + f * .16), first = !i && !k, final = i === n - 2 && k === SUB, cap = (first || final) && !((first ? c[0] : c[n - 1]).l?.length > 1) && !atRim;
         const row = (o, wd) => { for (const e of [-1, 1]) this.vert(sim, zone, x + dx * o - dy * wd * e, y + dy * o + dx * wd * e, along + o, e, s + type * 2, f, col); };
         if (cap && first) for (const a of CAP) row(-w * Math.cos(a), w * Math.sin(a));
         row(0, w); if (cap && final) for (let a = CAP.length; a--;) row(w * Math.cos(CAP[a]), w * Math.sin(CAP[a]));

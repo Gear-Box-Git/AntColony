@@ -1,6 +1,6 @@
 // The colony simulation. No drawing in here: it runs the same in the game and in the balance tests.
 import * as C from './constants.js';
-import { DAY, NIGHT_FROM, STEP, GATHER, GUARD, DIG, KEEP, NURSE, DIGGER, FORAGER, SOLDIER, PRINCESS, ITEMS, FAINT } from './constants.js';
+import { DAY, NIGHT_FROM, STEP, GATHER, GUARD, DIG, KEEP, MILD, NURSE, DIGGER, FORAGER, SOLDIER, PRINCESS, ITEMS, FAINT } from './constants.js';
 import { RNG } from './rng.js';
 import { MAPS, propGap } from './maps.js';
 import { Nest, inRoom, resample, INF } from './nest.js';
@@ -38,12 +38,14 @@ export class Sim {
     this.stats = { eaten: 0, brought: 0, born: 0, lost: 0, dug: 0, beaten: 0, looted: 0, stolen: 0, painted: 0, days: 0 };
     this.recall = false; this.keepChanged = false; this.starve = 0; this.royalT = 10; this.leafT = 0;
     this.grid = null; this.shut = new Set(); this.hauls = [];
-    this.cnt = { scout: 0, plug: 0, seal: new Map(), patch: new Map(), site: new Map(), rally: new Map(), crowd: new Map(), brood: new Map() };
+    this.cnt = { scout: 0, fora: 0, plug: 0, seal: new Map(), patch: new Map(), site: new Map(), rally: new Map(), crowd: new Map(), brood: new Map() };
     if (!o.blank) this.found(o);
   }
   get day() { return Math.min(C.DAYS, Math.floor(this.t / DAY) + 1); }
   get tod() { return (this.t / DAY) % 1; }
   get night() { return this.tod > NIGHT_FROM; }
+  /** Good weather for looking about: daylight, dry, no mower and no spider. */
+  get fair() { return !this.night && this.wx.t === 'dry' && !this.threats.mower && !this.threats.big.some((b) => b.k === 'spider'); }
   get season() { return this.day <= 20 ? 0 : this.day <= 40 ? 1 : 2; }
   get food() { let s = 0; for (const r of this.nest.rooms) if (r.kind === 'larder') s += r.stock; return s; }
   get foodCap() { let s = 0; for (const r of this.nest.rooms) if (r.kind === 'larder' && r.done) s += r.cap; return s; }
@@ -256,7 +258,8 @@ export class Sim {
       if (R + L < 3) w = Math.max(-1.1, Math.min(1.1, ((R + L) * (.28 + a.lane * .16) - (L - R) / 2) * 3 + w * .3));
       const ox = ux + uy * w, oy = uy - ux * w, l = Math.hypot(ox, oy);
       const nx = a.x + ox / l * v * dt, ny = a.y + oy / l * v * dt;
-      if (n.isOpen(nx + ox / l * .2, ny + oy / l * .2) && n.walk(nx, ny)) { ux = ox / l; uy = oy / l; }
+      // stepping aside may not take her a whole cell back: at a tight corner she would do that for ever
+      if (n.isOpen(nx + ox / l * .2, ny + oy / l * .2) && n.walk(nx, ny) && field[n.cellAt(nx, ny)] < V[2] + 8) { ux = ox / l; uy = oy / l; }
     }
     a.x += ux * v * dt; a.y += uy * v * dt;
     this.turn(a, ux, uy, dt); return 0;
@@ -425,9 +428,9 @@ export class Sim {
   /** Who is doing what, counted once a step so that no ant has to look at every other ant. */
   tally() {
     const c = this.cnt, up = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-    c.scout = c.plug = 0; c.seal.clear(); c.patch.clear(); c.site.clear(); c.rally.clear(); c.crowd.clear(); c.brood.clear();
+    c.scout = c.fora = c.plug = 0; c.seal.clear(); c.patch.clear(); c.site.clear(); c.rally.clear(); c.crowd.clear(); c.brood.clear();
     for (const a of this.ants) {
-      const st = a.st;
+      const st = a.st; if (a.job === FORAGER) c.fora++;
       if (st === 'idle') up(c.crowd, a.room); else if (st === 'scout') c.scout++; else if (st === 'plug') c.plug++;
       else if (st === 'seal') up(c.seal, a.gap); else if (st === 'patch') up(c.patch, a.room); else if (st === 'bite') up(c.site, a.site);
       if (a.rally) up(c.rally, a.rally);
@@ -527,18 +530,19 @@ export class Sim {
     const tr = this.trails, busy = new Map(), out = []; tr.route();
     this.recall = [...tr.nodes.values()].some((n) => n.t === KEEP && ((n.z === 0 && Math.hypot(n.x, n.y - this.map.doorG) < 2.4) || (n.z === 1 && Math.abs(n.x) < 1.6 && Math.abs(n.y) < 2)));
     for (const a of this.ants) if (a.src && a.job === FORAGER && a.st !== 'idle') busy.set(a.src, (busy.get(a.src) || 0) + 1);
-    const days = this.food / Math.max(1, this.eatRate || 1), G = [];
-    for (const n of tr.nodes.values()) if (n.t === GATHER && n.z === 0 && n.d < 1e8) G.push(n);
+    const days = this.food / Math.max(1, this.eatRate || 1), G = [], M = [];
+    for (const n of tr.nodes.values()) if (n.z === 0 && n.d < 1e8) { if (n.t === GATHER) G.push(n); else if (n.t === MILD && n.s >= FAINT) M.push(n); }
     const comp = new Map();
     for (const s of this.sources) {
       if (s.amt <= 0) continue;
-      let best = null, bd = 1e9;
-      for (const n of G) { const d = Math.hypot(n.x - s.x, n.y - s.y) - s.r; if (d < 2.1 && d * 3 + n.d * .4 < bd) { bd = d * 3 + n.d * .4; best = n; } }
-      if (!best) continue;
+      const end = (N) => { let best = null, bd = 1e9; for (const n of N) { const d = Math.hypot(n.x - s.x, n.y - s.y) - s.r; if (d < 2.1 && d * 3 + n.d * .4 < bd) { bd = d * 3 + n.d * .4; best = n; } } return best; };
+      const queen = end(G), mild = queen && queen.m >= FAINT ? null : end(M); if (!queen && !mild) continue; // where the player painted, the mild scent does not count
       const room = this.space(s.store), store = s.store;
       const need = room <= .5 ? 0 : store === 'food' ? (days < 1.5 ? 2.4 : 1.25) : store === 'dew' ? (this.dew < 8 ? 2.2 : .9) : .55;
-      const wants = Math.min(s.amt, Math.round(3 + best.m * 15), store === 'food' ? 99 : store === 'dew' ? Math.ceil(room) : Math.min(8, Math.ceil(room)));
-      out.push({ src: s.id, s, node: best.id, m: best.m, d: best.d, need, wants, busy: busy.get(s.id) || 0, full: room <= .5 });
+      for (const n of [queen, mild]) if (n) {
+        const wants = Math.min(s.amt, Math.round(n === mild ? 2 + n.m * 8 : 3 + n.m * 15), store === 'food' ? 99 : store === 'dew' ? Math.ceil(room) : Math.min(8, Math.ceil(room)));
+        out.push({ src: s.id, s, node: n.id, m: n.m, d: n.d, need, wants, busy: busy.get(s.id) || 0, full: room <= .5, mild: n === mild });
+      }
     }
     // yellow strokes inside the nest move food from the larder they start in to the one they end in
     this.hauls = [];
@@ -551,6 +555,9 @@ export class Sim {
     }
     this.popN = this.workers; this.options = out; this.describe(out, comp);
   }
+  /** The trail that leads to a piece of food: the painted one while it still smells, else the mild one. */
+  optionTo(src) { let o = null; for (const q of this.options) if (q.src === src && (!o || o.m < FAINT)) o = q; return o; }
+  painted(src) { return this.options.some((q) => q.src === src && !q.mild && q.m >= FAINT); }
   /** One short label per trail that says why ants do or do not use it. */
   describe(opts) {
     const tips = [], tr = this.trails, free = this.ants.filter((a) => a.job === FORAGER && a.st === 'idle').length, F = this.jobCounts();
@@ -558,7 +565,7 @@ export class Sim {
       if (c[0].z === 1) { if (c.length > 2) tips.push(this.haulTip(c)); continue; }
       let tip = null; const rooted = c.some((n) => n.door);
       for (const n of c) if (!tip || (rooted ? (n.d < 1e8 ? n.d : -1) > (tip.d < 1e8 ? tip.d : -1) : n.id > tip.id)) tip = n;
-      const ids = new Set(c.map((n) => n.id)), mine = opts.filter((o) => ids.has(o.node));
+      const ids = new Set(c.map((n) => n.id)), mine = opts.filter((o) => !o.mild && ids.has(o.node));
       if (tr.stroke && tr.stroke.last && ids.has(tr.stroke.last.id)) continue; // still being painted
       let msg = '', ok = false, busy = 0;
       
@@ -707,7 +714,7 @@ export class Sim {
     if (a.wet > .3) return 'Bobbing about on a leaf';
     if (a.job === PRINCESS) return 'Waiting for the last warm evening';
     if (it) return { food: 'Hauling food home', dew: 'Carrying dew home', leaf: 'Taking leaf to the mushrooms', grain: `Taking ${this.map.id === 'house' ? 'crumbled wall' : this.map.id === 'oak' ? 'wood chips' : this.map.stuff} outside`, brood: 'Moving one of the young', feed: 'Bringing dinner to a grub' }[it.k] || 'Busy';
-    if (a.job === FORAGER) return { out: 'Off to follow the yellow trail', trail: 'Following her nose', reach: 'Nearly there', pick: 'Breaking off a piece', lost: 'The trail got too faint', scout: 'Having a look around', home: 'Going home' }[a.st] || 'Waiting for a good trail';
+    if (a.job === FORAGER) return { out: a.mild ? 'Off to follow a mild scent' : 'Off to follow the yellow trail', trail: a.mild ? 'Following a mild scent' : 'Following her nose', reach: 'Nearly there', pick: 'Breaking off a piece', lost: 'The trail got too faint', scout: 'Searching for something to eat', home: 'Going home' }[a.st] || 'Waiting for a good trail';
     if (a.job === SOLDIER) return { out: 'Answering the pink trail', trail: 'Answering the pink trail', hold: 'Holding this spot', fight: 'Fighting', home: 'Going home' }[a.st] || 'Waiting for a pink trail';
     if (a.job === DIGGER) return { bite: 'Digging', plug: 'Working on the door', seal: 'Sealing the gap', patch: 'Patching a hole' }[a.st] || 'Waiting for something to dig';
     return { egg: 'Fetching an egg', fetch: 'Fetching food for the young', tend: 'Tending the mushrooms' }[a.st] || 'Keeping the young company';

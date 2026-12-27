@@ -14,6 +14,7 @@ Where the concept left something open, this is what was chosen and why.
 **Trails**
 - **A trail asks for ants, it does not command them.** Each trail calls for a number of ants that grows with its strength, and loaded ants strengthen it as they walk home. Good trails keep themselves alive and bad ones fade in about a minute.
 - **A trail must join the door or another trail to work.** That makes a network something you build, and the line you draw is always the line they walk.
+- **Idle gatherers search and leave a mild scent.** It starts faint, builds up as ants use it and never gets as strong as paint. Painted trails always go first: ants out searching or on a mild trail turn to a painted one that calls for more. The mild scent keeps a little food coming, but painting is what makes a colony grow.
 - **Scent is a bar that refills.** It limits how much you can paint at once, so choosing where to paint matters.
 - **Guards skip calls they cannot walk to.** A trail inside a tunnel that has since been sealed is left alone.
 

@@ -32,7 +32,7 @@ sim.queen {x,y,hp,max,lay} sim.brood[] {id, stage 0 egg 1 larva 2 pupa, p 0..1, 
 sim.sources[] {id,type (ITEMS key),x,y,amt,max,r,rot,picnic} sim.picnic (cloth is out) sim.map.props/cloth
 sim.nest: D (NW*NH dug grid, 1=dug), T (rival tint 1..3), dirty [i0,j0,i1,j1] or null, rooms[], sites[] (dig plans), waterY, isOpen, roomAt, floorY(room)
 room {id,kind 'queen'|'nursery'|'larder'|'dew'|'farm'|'post',cx,cy,rx,ry,done,dug 0..1,stock,cap,mix[5],mould 0..1,hole,leaf}
-sim.trails.nodes Map id -> {t scent 0..3,z zone,x,y,s strength 0..1,l links,fresh,door}
+sim.trails.nodes Map id -> {t scent 0..3, or 4 = the mild scent gatherers lay (MILD, not paintable),z zone,x,y,s strength 0..1,l links,fresh,door}
 sim.threats {big[] {k 'beetle'|'spider',x,y,h,v,r,nerve 0..1,hunger,st,n guards around,bite}, foes[] rival ants {rival 0..2,zone,x,y,h,v,hp,carry,face,hurt}, gaps[] rival tunnels, mower {k 'mower'|'vac',x,dir,lanes,pass,w}, peck woodpecker {x,y,side,room,st,beat,t}}
 sim.events[] is drained once a frame by main and handed to ui, audio and fx as {type, x, y, zone, ...}.
 
@@ -41,6 +41,7 @@ sim.events[] is drained once a frame by main and handed to ui, audio and fx as {
 - `sim.shutIn` is true when nobody goes out (keep-out on the door, or the door being plugged). Ants already out come home.
 - `sim.save()` returns plain JSON, `Sim.load(o)` carries on exactly like the live game (tests prove it step for step). Everything derived is redone by `sim.settle()`; anything new that must survive a save goes in the `KEPT` list in sim.js. Do not hang extra properties on arrays such as `ant.path`.
 - `sim.nextYear(awake)` uses up `WINTER_NEED` (exported from sim.js, .35) food per sleeper on maps with a winter.
+- `sim.options` holds painted and mild trails; `mild: true` marks those the ants made. Anything that means "the player's trail" must skip them. `sim.fair` = weather and hour for searching.
 - `sim.hauls` = [[fromRoom, toRoom]] for yellow strokes inside the nest. `sim.tips` also has entries for them (`zone 1`, ids starting with `h`).
 - Ant fields: `load` 0..3 bites in a digger's jaws while `st === 'bite'`, `at` 1 = standing where she wanted to be, `stuck`/`ox`/`oy`/`sst`/`fx`/`fy` belong to the walking code.
 - `sim.stats.unstuck` counts the walking safety net, `sim.lastStuck` says where. Both should stay near zero.
