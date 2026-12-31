@@ -181,10 +181,10 @@ export class UI {
   inspect(o) { this.tags.inspect(o); txt(this.live, `${o.title || ''}. ${o.text || ''}`); }
 
   // ---------------------------------------------------------------- pointer
-  setCursor({ x, y, brush, active, visible = true }) {
-    const p = this.ptr; p.x = x; p.y = y; p.on = visible && !this.over; const on = visible && !this.over && !this.screens.open && !this.picking && this.state === 'play' && (p.kind !== 'touch' || active);
+  setCursor({ x, y, brush, active, visible = true, view = this.game.stage.view }) {
+    const p = this.ptr; p.x = x; p.y = y; p.on = visible && !this.over; const on = visible && !this.over && !this.screens.open && !this.picking && (this.state === 'play' || this.state === 'war') && (p.kind !== 'touch' || active);
     cls(this.cur, 'on', on); if (document.body.classList.contains('acnocur') !== (on && p.kind !== 'touch')) document.body.classList.toggle('acnocur', on && p.kind !== 'touch'); if (!on) return;
-    const v = this.game.stage.view, B = BRUSH[brush] || BRUSH[0], r = Math.max(20 * this.k, Math.min(150 * this.k, (brush === 3 ? KEEP_R : 1.15) * (v.px || 40))), sy = 1 - .28 * (v.lawnness || 0);
+    const v = view, B = BRUSH[brush] || BRUSH[0], r = Math.max(20 * this.k, Math.min(150 * this.k, (brush === 3 ? KEEP_R : 1.15) * (v.px || 40))), sy = 1 - .28 * (v.lawnness || 0);
     css(this.cur, 'transform', `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`); css(this.cur, '--c', B.color); const d = Math.round(r * 2); css(this.curO, 'width', d + 'px'); css(this.curO, 'height', d + 'px'); css(this.curO, 'transform', `translate(-50%,-50%) scale(${active ? 1 : .92},${((active ? 1 : .92) * sy).toFixed(3)})`); html(this.curS, icon(B.icon)); cls(this.cur, 'act', active); cls(this.cur, 'touch', p.kind === 'touch');
   }
   cursorOff() { cls(this.cur, 'on', false); document.body.classList.remove('acnocur'); }

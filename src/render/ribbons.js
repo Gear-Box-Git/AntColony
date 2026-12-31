@@ -77,7 +77,7 @@ export class Ribbons {
     for (const k of ['position', 'color', 'aData']) send(g.attributes[k], this.lo, this.hi); send(g.index, this.li, this.hix);
   }
   strip(c, sim) {
-    const type = c[0].t, zone = c[0].z, col = this.cols[type];
+    const type = c[0].t, zone = c[0].z, col = c[0].c || this.cols[type];
     // arrows point the way the ants are called: away from the nest
     if (c.length > 1 && zone === 0 && type < 2 && c[0].d > c[c.length - 1].d && c[0].d < 1e8) c.reverse();
     if (c.length > 1 && zone === 1 && type < 2 && (c[0].o || c[0].id) > (c[c.length - 1].o || c[c.length - 1].id)) c.reverse(); // inside, the way it was painted

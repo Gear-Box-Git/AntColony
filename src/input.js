@@ -7,7 +7,7 @@ export class Input {
     canvas.addEventListener('pointerdown', (e) => this.down(e)); addEventListener('pointermove', (e) => this.move(e)); addEventListener('pointerup', (e) => this.up(e)); addEventListener('pointercancel', (e) => this.up(e, true));
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!this.can()) return; const n = this.ndc(e.clientX, e.clientY); if (e.ctrlKey || Math.abs(e.deltaX) < 1) this.rig.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY * (e.deltaMode ? 30 : 1))) * .0017), n[0], n[1]); else this.panPx(-e.deltaX, -e.deltaY); }, { passive: false });
     addEventListener('contextmenu', (e) => e.preventDefault());
-    addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (this.game.state === 'flight') return; if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && !/^(Escape|Tab|ArrowUp|ArrowDown)$/.test(e.key)) return; if (this.mode && e.key === 'Escape') { this.cancel(); e.preventDefault(); return; } if (this.game.ui.key(e)) return; if (e.key === 'Enter' && !e.repeat && this.can()) { this.pen(); e.preventDefault(); return; } this.keys.add(e.code); if (e.code === 'F11') { e.preventDefault(); this.game.toggleFullscreen(); } if (e.code === 'KeyF') this.game.home(); });
+    addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (this.game.state === 'flight' || this.game.state === 'war') return; if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName) && !/^(Escape|Tab|ArrowUp|ArrowDown)$/.test(e.key)) return; if (this.mode && e.key === 'Escape') { this.cancel(); e.preventDefault(); return; } if (this.game.ui.key(e)) return; if (e.key === 'Enter' && !e.repeat && this.can()) { this.pen(); e.preventDefault(); return; } this.keys.add(e.code); if (e.code === 'F11') { e.preventDefault(); this.game.toggleFullscreen(); } if (e.code === 'KeyF') this.game.home(); });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); if (this.mode) this.finish(true); });
   }
   get rig() { return this.game.stage.rig; }
@@ -156,5 +156,5 @@ export class Input {
   }
 }
 /** Closest dug spot, so a slightly wobbly stroke still follows the tunnel. */
-function near(s, x, y) { for (let r = .3; r <= 1.8; r += .3) for (let a = 0; a < 6.28; a += .52) { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (s.nest.isOpen(X, Y)) return [X, Y]; } return null; }
+export function near(s, x, y) { for (let r = .3; r <= 1.8; r += .3) for (let a = 0; a < 6.28; a += .52) { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (s.nest.isOpen(X, Y)) return [X, Y]; } return null; }
 export { GATHER, GUARD, KEEP };

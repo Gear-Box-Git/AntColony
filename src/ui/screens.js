@@ -5,6 +5,7 @@ import { GARDEN, PAGES } from './art.js';
 import { MAPS, MAP_ORDER } from '../sim/maps.js';
 import { LEVELS } from '../sim/sim.js';
 import { SKILLS, DAYS } from '../sim/constants.js';
+import { LEVELS as WARS } from '../war/levels.js';
 
 const SKI = { scent: 'arrow', feet: 'next', jaws: 'guard', warm: 'egg', claws: 'dig', memory: 'clock', thrift: 'food' };
 
@@ -33,7 +34,7 @@ export class Screens {
     this.clear(); const g = this.ui.game, s = el('div', 'scr title'), sv = g.hasSave && g.hasSave();
     s.append(el('h1', '', '<span>Ant</span><span>Colony</span>'), el('p', 'tl', 'Paint the trail. Let the ants decide.')); const b = el('div', 'stackb'); s.append(b);
     if (sv) b.append(this.big('play', 'Continue', () => g.continueGame(), 'y', `Day ${sv.day}, ${sv.ants} ants`));
-    b.append(this.big('leaf', 'New colony', () => this.gardens(), sv ? '' : 'y'), this.big('book', 'How to play', () => this.how()), this.big('gear', 'Settings', () => this.settings()));
+    b.append(this.big('leaf', 'New colony', () => this.gardens(), sv ? '' : 'y'), this.big('guard', 'The long war', () => this.wars(), '', g.hasWar && g.hasWar() ? 'In progress' : 'New'), this.big('book', 'How to play', () => this.how()), this.big('gear', 'Settings', () => this.settings()));
     if (g.desktop) b.append(this.big('back', 'Quit', () => g.quit()));
     b.firstChild.dataset.first = 1; s.append(el('p', 'cr', 'Every picture, model and sound here is made in code. Built with three.js. Lettering: Bagel Fat One and Figtree, both under the SIL Open Font Licence.'));
     this.push('title', s, { root: 1, label: 'Ant Colony' });
@@ -55,6 +56,16 @@ export class Screens {
     let teach = !P.tutorialDone; const D = el('div'), tl = el('div', '', '<span class="lab">Show me how to play</span>'), sw = this.toggle('Show me how to play', () => teach, (v) => (teach = v)); tl.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px'; tl.append(sw);
     const go = this.big('play', 'Start the year', () => { this.pickMap = map; this.level = level; const f = () => { this.clear(); this.ui.tut.arm = map === 'lawn' && teach; g.startGame({ map, level, skills: [...on], tutorial: map === 'lawn' && teach }); }; const sv = g.hasSave && g.hasSave(); sv ? this.confirm('Start a new colony?', `Your colony on day ${sv.day} with ${sv.ants} ants will be replaced.`, 'Start fresh', f) : f(); }, 'y'); go.dataset.first = 1; D.append(tl, go); go.style.marginTop = 'calc(var(--k)*10px)'; o.append(A, B, D);
     const mark = () => { for (const [id, c] of cards) c.setAttribute('aria-checked', String(id === map)); tl.style.visibility = map === 'lawn' ? '' : 'hidden'; }; mark(); this.push('gardens', s, { label: 'Choose a garden' });
+  }
+
+  /** The late game: four colonies, one house and yard. Meant for after the first flight, but nobody is kept out. */
+  wars() {
+    const g = this.ui.game, P = g.profile || {}, sv = g.hasWar(), early = !(P.years > 0) && !((P.unlocked || []).length > 1), won = P.wars || {}, [s, b] = this.sheet('The long war', 'warsheet'); let level = this.warLevel || (early ? 'gentle' : 'normal');
+    b.append(el('p', 'lead', 'Your daughters have settled the back lawn. Blue ants hold the kitchen, violet the greenhouse, green the old oak. Take ground with your trails, go down into their anthills, and beat all three queens.'));
+    if (early) b.append(el('p', 'note', `${icon('leaf')}<span>This is the late game. It is easier once you have played a year in the garden, and skills your princesses bring back count here too.</span>`));
+    const A = el('div', '', '<span class="lab">How hard should it be?</span>'), hint = el('p', 'hint'), tell = () => { hint.textContent = WARS[level].text + (won[level] ? ` Won ${won[level] === 1 ? 'once' : won[level] + ' times'}.` : ''); }; A.append(this.seg('Difficulty', Object.entries(WARS).map(([k, v]) => [k, v.name]), () => level, (v) => { level = v; tell(); }), hint); tell();
+    const go = (o) => { this.warLevel = level; g.startWar(o); }, fresh = this.big('guard', sv ? 'Start a new war' : 'Start the war', () => (sv ? this.confirm('Start a new war?', `The war you are in, with ${sv.land} places held after ${sv.min} minutes, will be replaced.`, 'Start fresh', () => go({ level })) : go({ level })), sv ? '' : 'y'), q = el('div', 'stackb');
+    if (sv) { const c = this.big('play', 'Continue', () => go({ resume: true }), 'y', `${sv.land} places, ${sv.min} min`); c.dataset.first = 1; q.append(c); } else fresh.dataset.first = 1; q.append(fresh); b.append(A, q); this.push('wars', s, { label: 'The long war' });
   }
 
   pause() {

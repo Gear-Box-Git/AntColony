@@ -14,6 +14,7 @@ export function holeG(x) {
 export const HOLE_GLSL = `float hole_(float x) { float u = clamp((.2 + min(.68, .9 * (.94 - abs(x)))) / 1.02, 0., 1.), w = u * (2. - u); return ${(NEST_D * SHAFT).toFixed(3)} * w * w * (3. - 2. * w); }\n`;
 /** Height of the ground with the nest mound (which grows with dug soil), as if the hole were not there. */
 export function moundH(map, x, g, spoil = 0) {
+  if (map.flat) return map.flat;               // the map of the long war is a table top
   let h = 0;
   if (map.soil !== 'wall') h += (Math.sin(x * .21 + 1.3) * Math.cos(g * .24) * .22 + Math.sin(x * .53 + g * .37) * .08) * sm(1, 6, g) + Math.sin(x * .3) * .05;
   if (!map.up) {

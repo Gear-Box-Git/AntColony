@@ -35,3 +35,17 @@ Where the concept left something open, this is what was chosen and why.
 **Known limits**
 - The way out is one shaft, so it gets crowded at 200 ants.
 - The Windows files are not signed.
+
+**The long war**
+- **A mode of its own.** The 60-day year is finished and balanced, so the war starts from the title screen and keeps its own save.
+- **The same brush as the year.** The first version only joined squares together, and the queen's scent seemed to be missing. Now ants walk the exact line you draw, a line can stay inside one square, and it can run from the grass down into an anthill. Scent drains while you paint and runs dry.
+- **The ground above an anthill is the real square.** Other anthills, ants, food and trails stand on it where they are on the map. Tap another anthill to look inside.
+- **Still only scent.** Nobody is ordered about, by you or by a rival. Rivals decide with what a player could see.
+- **Two anthills to a square.** The classic ant games put two colonies on one patch, after the same food. Here the stronger side above ground owns the square, and the weaker anthill gets no food, so sharing never lasts.
+- **You start with a small blue neighbour.** It makes the first invasion short and close to home, before the big colonies arrive.
+- **A princess can land beside an enemy** if four of your guards cover her. That is the bold way to open a front.
+- **Idle foragers scout and leave a mild trail** that grows with use. A painted trail is always served first.
+  The numbers are the ones the year uses (`MILD_LAY`).
+- **A hurt queen does not heal while enemies are in her tunnels.** A first attack that falls short still counts for the second.
+- **Wars must end.** From 6 minutes on, rivals take worse and worse odds. After 18 minutes they found no new anthills and stop ganging up on the leader.
+- **All colonies meet the mower, the vacuum and the rain.** They are the only thing that treats everybody the same.

@@ -89,3 +89,19 @@ Raids are about 1.5 (early) to 1.9 (late) times the sizes first planned, because
 
 About .6 ms a step on average with 200 or more ants in node, including the busiest days. Flow fields are shared and cached, jobs are
 counted once a step, and lawn paths use a small heap (the old search caused single steps of 28 ms).
+
+## The long war
+
+`node tools/war-balance.js normal 24 player` plays wars with your side led by the rivals' own way of deciding, at your speed of growth. "idle" does nothing.
+
+| Level | Wars | Won | Lost | Not over after 90 minutes | Won in, middle war |
+|---|---|---|---|---|---|
+| Gentle | 14 | 14 | 0 | 0 | 27 min |
+| Normal | 14 | 11 | 3 | 0 | 23 min |
+| Wild | 14 | 6 | 8 | 0 | 29 min |
+| Normal, idle | 14 | 0 | 14 | 0 | |
+
+These are small samples: a second set of the same size can differ by a few wars.
+
+The computer player gets no quiet start. A person does: rivals leave you alone for 300, 260 or 180 seconds. It also never plans ahead, so a person should do better than this.
+A step costs about .04 ms with 140 ants.
