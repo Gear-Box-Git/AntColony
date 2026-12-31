@@ -18,7 +18,7 @@ All on 26 December 2026.
 - Every square got room for two anthills, with a small blue neighbour to start with.
 - Played hundreds of wars by computer. Fixed wars that never ended, and a Wild level nobody could win.
 - Played in the browser: first tap to first queen, landing beside an enemy, save and continue, the mower, the vacuum and rain, and a phone-sized screen.
-- Not tested by a person from start to finish yet.
+- After the first feedback: the scent is painted by hand as in the year, and the other anthills can be seen above ground.
 
 ## Not done
 

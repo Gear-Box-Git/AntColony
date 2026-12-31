@@ -5,12 +5,16 @@ import { LEVELS } from './levels.js';
 import { MILD_LAY } from '../sim/constants.js';
 
 export { LEVELS };
+export const RATE = [.75, 1];                       // scent for one unit of a line drawn by hand
 export const PAINT = [7, 9, 18, 8];                 // scent for one step of a trail, one wall, one place kept shut
 const FADE = [70, 55], RIVAL_SHARE = [.4, .44, .4, .38], HP = [2, 6], BITE = [.7, 2], FAINT = .06, HAUL = 2, EGG = 1.2;
 const MILD = MILD_LAY.load, MILD_MOST = MILD_LAY.max, MILD_AGAIN = MILD_LAY.loadUp, MILD_WALK = MILD_LAY.walkUp, MILD_FADE = 102; // the scent foragers lay by themselves is the same as in the year
 const LAWN = new Set(['lawn', 'sand']), CARPET = ['Living room', 'Playroom', 'Bedroom'].map(patchId), OUT = (p) => p < NP && !PATCH[p].house;
 export const EVENT = { mower: 'mower', vac: 'vac', rain: 'rain' };
 const tkey = (c, a, b, k) => `${c}:${a}>${b}:${k}`, slot = (p, c, k) => p * 8 + c * 2 + k;
+
+/** The same line with fewer points, for walking and saving. */
+function thin(l, gap = .7) { const o = [l[0]]; for (let i = 1; i < l.length - 1; i++) { const q = o[o.length - 1]; if (Math.hypot(l[i][0] - q[0], l[i][1] - q[1]) >= gap) o.push(l[i]); } if (l.length > 1) o.push(l[l.length - 1]); return o; }
 
 export class War {
   constructor({ level = 'normal', seed = 7, skills = [] } = {}) {
@@ -67,11 +71,18 @@ export class War {
   steps(a, list) {
     a.w = [];
     for (let i = 0; i < list.length - 1; i++) {
-      const p = list[i], q = list[i + 1], { out, into } = EDGE[p].get(q), j = (this.rnd() - .5) * (isRoom(q) ? .5 : .9); for (let k = 0; k < out.length - 1; k++) a.w.push([out[k][0] + j, out[k][1]]);
+      const p = list[i], q = list[i + 1], { out, into } = this.line(a, p, q) || EDGE[p].get(q), j = (this.rnd() - .5) * (isRoom(q) ? .5 : .9); for (let k = 0; k < out.length - 1; k++) a.w.push([out[k][0] + j, out[k][1]]);
       const g = out[out.length - 1], e = into[0]; a.w.push([g[0] + j, g[1] + (isRoom(p) ? j * .5 : 0), q, e[0] + j, e[1] + (isRoom(p) ? j * .5 : 0)]); for (let k = 1; k < into.length; k++) a.w.push([into[k][0] + j, into[k][1]]);
     }
-    a.w.push(this.spot(list[list.length - 1]));
+    a.w.push(this.stand(a, list[list.length - 1]));
   }
+  /** The line the player drew between two places, if there is one. Ants walk it the way it was drawn, there and back. */
+  line(a, p, q) {
+    if (a.c) return null; const T = this.S.trails, t = T[tkey(0, p, q, a.k)], u = T[tkey(0, q, p, a.k)]; if (t?.line) return { out: t.line[0], into: t.line[1] };
+    return u?.line ? { out: [...u.line[1]].reverse(), into: [...u.line[0]].reverse() } : null;
+  }
+  /** Where an ant waits: guards gather at the end of the player's last pink line, everybody else where they like. */
+  stand(a, p) { const q = !a.c && a.k ? this.S.post?.[p] : null; return q ? [q[0] + (this.rnd() - .5) * 2, q[1] + (isRoom(p) ? 0 : (this.rnd() - .5) * 1.4)] : this.spot(p); }
   walk(a, to) { const l = this.path(a.p, to, (p) => this.S.owner[p] === a.c || isRoom(p)) || this.path(a.p, to); if (!l) { a.b = a.p; a.st = 'idle'; a.w = []; return false; } a.st = 'go'; this.steps(a, l); return true; }
 
   // ---------------------------------------------------------------- counting
@@ -115,6 +126,25 @@ export class War {
     if (n) S.stats.painted++; return n;
   }
 
+  /**
+   * A line drawn by hand: segs = [{p: place, pts: [[x, y], ...]}, ...], in the order it was drawn. Ants will walk exactly there.
+   * Returns how many borders it crosses, or 0 for a line inside one place, which only stirs the ants that are there.
+   */
+  lay(k, segs, cost) {
+    const S = this.S, n = segs.length - 1, r = (v) => Math.round(v * 100) / 100; S.scent = Math.max(0, S.scent - cost); S.stats.painted++; S.marks ||= []; S.post ||= {}; let cut = 0;
+    if (n < 1) S.marks = [...S.marks.filter((m) => m.p !== segs[0].p || m.k !== k), { p: segs[0].p, k, s: 1, line: thin(segs[0].pts).map((v) => v.map(r)) }];
+    const parts = segs.map(({ pts }, i) => { const l = thin(pts).map((v) => v.map(r)), m = !i ? l.length : i === n ? 0 : l.length >> 1; return [l.slice(0, m + 1), l.slice(m)]; });
+    for (let i = 0; i < n; i++) { const a = segs[i].p, b = segs[i + 1].p; if (!this.pass(a, b)) break; this.paint(0, k, [a, b]); this.S.trails[tkey(0, a, b, k)].line = [i ? parts[i][1] : parts[i][0], i + 1 === n ? parts[n][1] : parts[i + 1][0]]; cut++; }
+    if (k === GUARD) { const e = segs[n].pts[segs[n].pts.length - 1]; S.post[segs[n].p] = [r(e[0]), r(e[1])]; for (let i = 0; i < n; i++) delete S.post[segs[i].p]; }
+    return cut;
+  }
+  /** Rub out what the player's scent there is within reach of (x, y) in place p. */
+  rub(p, x, y, reach = 1.2) {
+    const S = this.S, near = (l) => l.some((v, i) => { const w = l[i + 1] || v, dx = w[0] - v[0], dy = w[1] - v[1], t = Math.max(0, Math.min(1, ((x - v[0]) * dx + (y - v[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(v[0] + dx * t - x, v[1] + dy * t - y) < reach; }); let n = 0;
+    for (const k in S.trails) { const t = S.trails[k]; if (t.c || (t.a !== p && t.b !== p)) continue; const e = EDGE[t.a].get(t.b), [A, B] = t.line || [e.out, e.into]; if (near(t.a === p ? A : B)) { delete S.trails[k]; n++; } }
+    const m = (S.marks || []).filter((q) => q.p === p && near(q.line)); if (m.length) { S.marks = S.marks.filter((q) => !m.includes(q)); n += m.length; } if (S.keep[`0:${p}`]) { delete S.keep[`0:${p}`]; n++; } return n;
+  }
+
   // ---------------------------------------------------------------- time
   step(dt) {
     const S = this.S; if (S.over) return; S.t += dt; this.tick++; this.count(); if (S.t >= (this.nextRoute || 0) || this.nextRoute > S.t + 1) { this.nextRoute = S.t + .5; this.routes(); }
@@ -130,7 +160,8 @@ export class War {
     if (!S.alive[0]) S.over = -1; else if (!S.alive[1] && !S.alive[2] && !S.alive[3]) S.over = 1; if (S.over) this.say('over', { won: S.over > 0 });
   }
   stepTrails(dt) {
-    const S = this.S, out = (this.out = {}); for (const k in S.trails) { const t = S.trails[k]; (out[t.a] ||= []).push(t); } let any = false; for (const _ in out) { any = true; break; } if (!any) return;
+    const S = this.S; if (S.marks?.length) S.marks = S.marks.filter((m) => (m.s -= dt / FADE[m.k]) > FAINT);
+    const out = (this.out = {}); for (const k in S.trails) { const t = S.trails[k]; (out[t.a] ||= []).push(t); } let any = false; for (const _ in out) { any = true; break; } if (!any) return;
     const idle = new Map(); for (const a of S.ants) if (a.st === 'idle' && a.p === a.b && out[a.b]) { const k = slot(a.b, a.c, a.k); if (!idle.has(k)) idle.set(k, []); idle.get(k).push(a); }
     const rain = S.ev.k === 'rain' && S.ev.on;
     // painted scent is answered first: what scouts lay only gets the foragers that are left over
@@ -141,7 +172,9 @@ export class War {
       const pool = idle.get(slot(t.a, t.c, kind)), spare = pool ? pool.length : 0, stay = kind || this.hillOn(t.a, t.c) >= 0 ? 0 : Math.max(0, this.need(t.a) - (this.base(t.a, t.c, 0) - spare));
       if (spare <= stay) { t.why = kind ? 'No spare guards' : 'No spare foragers'; t.acc = Math.min(t.acc, .9); continue; }
       t.acc += dt * (t.mild ? t.s * .9 : .7 + 2.6 * t.s); if (t.acc < 1) continue; t.acc -= 1; const a = pool.pop();
-      this.based[slot(t.a, a.c, a.k)]--; this.based[slot(t.b, a.c, a.k)]++; a.b = t.b; a.st = 'go'; this.steps(a, [t.a, t.b]); t.n++; t.last = S.t; if (!t.c) this.say('answer', { p: t.a, x: a.x, y: a.y });
+      // the trail goes on from there: so does she, unless she is wanted where she is or something is in the way
+      const way = [t.a, t.b]; let to = t.b; for (let u; (u = (out[to] || []).find((q) => q.c === t.c && q.k === t.k && !q.mild === !t.mild && !way.includes(q.b) && this.pass(to, q.b))) && !this.foes(to, t.c) && !S.wild[to] && !this.kept(t.c, to) && (kind || (this.base(to, t.c, 0) >= this.need(to) && this.want(u.b, t.c) > 0));) way.push((to = u.b));
+      this.based[slot(t.a, a.c, a.k)]--; this.based[slot(to, a.c, a.k)]++; a.b = to; a.st = 'go'; this.steps(a, way); t.n++; t.last = S.t; if (!t.c) this.say('answer', { p: t.a, x: a.x, y: a.y });
     }
   }
   /** Foragers with nothing to do go and look for food, one at a time, and leave a mild trail behind them for others to follow. */
@@ -182,7 +215,8 @@ export class War {
     if (a.st === 'haul') { S.food[a.c] += HAUL; a.f = 0; this.say('store', { c: a.c, p: a.p, x: a.x, y: a.y, k: 'food' }); if (!isRoom(a.b) && S.owner[a.b] !== a.c && this.hillOn(a.b, a.c) < 0) a.b = patchOf(a.p); this.walk(a, a.b); return; }
     if (a.p !== a.b) { this.walk(a, a.b); return; } if ((a.t -= dt) > 0) return; a.t = 1 + this.rnd() * 2.6;
     if (!a.k && a.b < NP && (S.owner[a.b] === a.c || this.hillOn(a.b, a.c) >= 0) && S.stock[a.b] >= HAUL && !this.kept(a.c, a.p)) { const l = this.homeward(a.b, a.c); if (l) { const g = this.hillOn(l[l.length - 1], a.c); if (g < 0) return; S.stock[a.b] -= HAUL; a.f = 1; a.st = 'haul'; this.steps(a, [...l, room(g, DOOR), room(g, LARDER)]); if (!a.c) this.say('pick', { p: a.p, x: a.x, y: a.y }); return; } }
-    a.w = [this.spot(a.p)];
+    const m = a.c || a.k ? null : S.marks?.find((q) => q.p === a.p && q.k === a.k); if (m && this.rnd() < .75) { const j = (this.rnd() - .5) * .6; a.w = m.line.map((v) => [v[0] + j, v[1] + (isRoom(a.p) ? 0 : j)]); if (this.rnd() < .5) a.w.reverse(); return; }
+    a.w = [this.stand(a, a.p)];
   }
   stepWild(w, p, dt) {
     const S = this.S; w.cd -= dt; w.v = 0; if (w.bite > 0) w.bite -= dt; if (w.hp <= 0) { delete S.wild[p]; this.say('beaten', { p, k: w.k, c: w.by, x: w.x, y: w.y }); return; }
@@ -205,7 +239,7 @@ export class War {
   /** A queen has fallen. Her anthill is gone, and without another one so is her colony. */
   fall(h, by) {
     const S = this.S, p = h % NP, [hx, hy] = hillAt(h), c = S.nests[h].c, inside = (q) => isRoom(q) && hillOf(q) === h; delete S.nests[h]; for (let r = 0; r < NR; r++) { S.owner[room(h, r)] = NONE; delete S.claim[room(h, r)]; }
-    for (const L of [S.trails, S.dig]) for (const k in L) if (inside(L[k].a) || inside(L[k].b)) delete L[k]; delete S.open[ekey(room(h, DOOR), room(h, QUEEN))]; for (const k in S.keep) if (inside(+k.split(':')[1])) delete S.keep[k];
+    for (const L of [S.trails, S.dig]) for (const k in L) if (inside(L[k].a) || inside(L[k].b)) delete L[k]; delete S.open[ekey(room(h, DOOR), room(h, QUEEN))]; for (const k in S.keep) if (inside(+k.split(':')[1])) delete S.keep[k]; for (const k in S.post) if (inside(+k)) delete S.post[k]; if (S.marks) S.marks = S.marks.filter((m) => !inside(m.p));
     for (const a of S.ants) {
       if (inside(a.p)) { a.p = p; a.x = hx + this.rnd() - .5; a.y = hy + this.rnd() - .5; a.b = p; a.st = 'go'; a.f = 0; a.w = [this.spot(p)]; }
       else if (inside(a.b) || a.w.some((w) => inside(w[2]))) { a.b = a.p; a.st = 'idle'; a.f = 0; a.w = []; }

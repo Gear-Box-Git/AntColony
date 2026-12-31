@@ -38,7 +38,9 @@ Where the concept left something open, this is what was chosen and why.
 
 **The long war**
 - **A mode of its own.** The 60-day year is finished and balanced, so the war starts from the title screen and keeps its own save.
-- **Still only scent.** Trails run from square to square instead of across the grass. Nobody is ordered about, by you or by a rival. Rivals decide with what a player could see.
+- **The same brush as the year.** The first version only joined squares together, and the queen's scent seemed to be missing. Now ants walk the exact line you draw, a line can stay inside one square, and it can run from the grass down into an anthill. Scent drains while you paint and runs dry.
+- **The ground above an anthill is the real square.** Other anthills, ants, food and trails stand on it where they are on the map. Tap another anthill to look inside.
+- **Still only scent.** Nobody is ordered about, by you or by a rival. Rivals decide with what a player could see.
 - **Two anthills to a square.** The classic ant games put two colonies on one patch, after the same food. Here the stronger side above ground owns the square, and the weaker anthill gets no food, so sharing never lasts.
 - **You start with a small blue neighbour.** It makes the first invasion short and close to home, before the big colonies arrive.
 - **A princess can land beside an enemy** if four of your guards cover her. That is the bold way to open a front.

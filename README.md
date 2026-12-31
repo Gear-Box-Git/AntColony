@@ -15,11 +15,11 @@ Raise one queen and a few workers through a 60-day year, then send your princess
 ### The long war
 
 Four ant colours fight over a house and its backyard, 25 squares in all. Every square has room for two anthills. Lead guards into an enemy anthill,
-fight room by room and take the queen. Choose **The long war** on the title screen. It takes about half an hour and is saved apart from your year.
+fight room by room and take the queen. You paint your queen's scent by hand, as in the year, and ants walk the line you drew. Choose **The long war** on the title screen. It takes about half an hour and is saved apart from your year.
 
-| The house and yard | Two anthills in one square | Inside an enemy anthill |
+| The house and yard | The neighbour's anthill above ground | Inside an enemy anthill |
 |---|---|---|
-| ![The war map](docs/shots/war.jpg) | ![Two anthills on the back lawn](docs/shots/war-shared.jpg) | ![A raid](docs/shots/war-anthill.jpg) |
+| ![The war map](docs/shots/war.jpg) | ![A blue anthill on the grass beside yours](docs/shots/war-shared.jpg) | ![A raid](docs/shots/war-anthill.jpg) |
 
 All pictures are from the running game. Every mesh, texture, sound and tune is made in code. The two fonts are open source.
 

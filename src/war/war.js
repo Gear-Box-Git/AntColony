@@ -5,15 +5,16 @@ import { MapView } from './mapview.js';
 import { NestView } from './nestview.js';
 import { Hud } from './hud.js';
 import { STEP } from './fake.js';
-import { COLONY, PATCH, NP, NR, EDGE, GATHER, GUARD, DIG, KEEP, NURSERY, LARDER, room, hillAt, isRoom, hillOf, patchOf, roomOf, nameOf, patchId, ekey } from './places.js';
+import { Stroke } from './brush.js';
+import { COLONY, PATCH, NP, NR, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, NURSERY, LARDER, room, hillAt, isRoom, hillOf, patchOf, roomOf, nameOf, patchId, ekey } from './places.js';
 
 export { War };
 const P = (n) => patchId(n), START = P('Back lawn'), low = (s) => s[0].toLowerCase() + s.slice(1), SOON = { mower: ['The mower is coming', 'It rolls over the lawn and flattens whoever is there. Keep out scent holds your ants still in the grass, where the blades miss them.'], vac: ['Vacuum cleaner coming', 'It eats ants on the carpet. Keep out scent makes yours hide under the edge.'], rain: ['Rain is coming', 'Rain washes trails away in the yard. Trails in the house stay.'] };
 const LESSONS = [
-  { id: 'gather', icon: 'arrow', title: 'Take the Picnic', text: 'With Gather, drag from your anthill to the Picnic above it. Foragers who like the scent will follow.', hint: [START, P('Picnic'), GATHER], done: (w) => w.own('Picnic') || w.painted(GATHER) },
+  { id: 'gather', icon: 'arrow', title: 'Take the Picnic', text: 'Your queen makes scent for you to paint with. Pick Gather and draw a line from your anthill to the Picnic. Foragers walk the line you draw.', hint: [START, P('Picnic'), GATHER], done: (w) => w.own('Picnic') || w.painted(GATHER) },
   { id: 'claim', icon: 'leaf', title: 'Hold it a moment', text: 'A few foragers alone on a place make it yours. Land brings food, and room for more ants.', done: (w) => w.war.land[0] > 1 },
   { id: 'scout', icon: 'ant', title: 'They look around too', text: 'Idle foragers scout by themselves and leave a faint trail, which grows as others use it. Your own scent always comes first.', ok: 'Got it' },
-  { id: 'guard', icon: 'shield', title: 'Move your guards', text: 'Pick Guard and drag from your anthill to the Sandpit. A beetle lives there, and it takes a good few guards to beat it.', hint: [START, P('Sandpit'), GUARD], done: (w) => w.painted(GUARD) },
+  { id: 'guard', icon: 'shield', title: 'Move your guards', text: 'Pick Guard and draw a line from your anthill to the Sandpit. A beetle lives there, and it takes a good few guards to beat it.', hint: [START, P('Sandpit'), GUARD], done: (w) => w.painted(GUARD) },
   { id: 'inside', icon: 'dig', title: 'Look inside', text: 'Tap your lawn, then Look inside. Every anthill has the same five rooms, also those of your enemies.', done: (w) => !!w.nest },
   { id: 'share', icon: 'shield', title: 'You have a neighbour', text: 'Every square has room for two anthills. A small blue one shares your lawn. It sleeps now, and it will not for long: go down and take its queen.', ok: 'Got it' },
   { id: 'win', icon: 'crown', title: 'How to win', text: 'Take the ground round an enemy anthill, go inside, and lead your guards down to the queen. Beat all three.', ok: 'Got it' },
@@ -50,32 +51,56 @@ export class WarGame {
   move(e) {
     const p = this.p, dx = e.clientX - p.x, dy = e.clientY - p.y; if (this.touches.has(e.pointerId)) this.touches.set(e.pointerId, [e.clientX, e.clientY]);
     if (this.mode === 'pinch') { if (this.touches.size === 2) { const q = this.pinch(); this.panPx(q[0] - this.pin[0], q[1] - this.pin[1]); if (q[2] > 10) this.zoom(this.pin[2] / q[2], q[0], q[1]); this.pin = q; } return; }
-    p.x = e.clientX; p.y = e.clientY; if (this.mode && e.pointerId !== this.id) return; if (this.mode === 'pan') { this.panPx(dx, dy); return; } if (this.mode === 'press' && Math.hypot(p.x - p.sx, p.y - p.sy) > 7) this.begin(); if (this.mode === 'paint') this.extend(dx, dy); else if (this.mode === 'wipe') this.wipeAt(); else this.hover = e.target === this.g.canvas && e.pointerType !== 'touch' && !this.nest ? this.placeAt(p.x, p.y) : -1;
+    p.x = e.clientX; p.y = e.clientY; if (this.mode && e.pointerId !== this.id) return; if (this.mode === 'pan') { this.panPx(dx, dy); return; } if (this.mode === 'press' && Math.hypot(p.x - p.sx, p.y - p.sy) > 7) this.begin(); if (this.mode === 'paint') { const L = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const c of L.length ? L : [e]) this.fed.push([c.clientX, c.clientY]); if (this.fed.length > 60) this.fed.splice(0, this.fed.length - 60); } else if (this.mode === 'wipe') this.wipeAt(); else this.hover = e.target === this.g.canvas && e.pointerType !== 'touch' && !this.nest ? this.placeAt(p.x, p.y) : -1;
   }
   up(e, lost) {
     this.touches.delete(e.pointerId); if (this.mode === 'pinch') { if (!this.touches.size) this.mode = null; return; } if (!this.mode || e.pointerId !== this.id) return; const m = this.mode; this.mode = null; if (m === 'press' && !lost) this.tap(this.placeAt(this.p.sx, this.p.sy)); if (m === 'paint') lost ? this.drop() : this.commit();
   }
   cancel() { if (this.mode === 'paint') this.drop(); this.mode = null; this.touches.clear(); }
   drop() { this.stroke = null; this.g.audio?.brush('end', { type: this.g.brush, len: 0, speed: 0 }); }
+  spotAt(x, y) { const n = this.ndc(x, y); return (this.nest || this.map).spotAt(n[0], n[1]); }
   begin() {
-    const at = this.placeAt(this.p.sx, this.p.sy), k = this.g.brush; if (at < 0) { this.mode = 'pan'; return; } if (this.wiping) { this.mode = 'wipe'; return; } this.picked = -1; this.mode = 'paint'; this.stroke = { k, list: [at], nest: !!this.nest, len: 0, why: '' }; this.g.audio?.brush('start', { type: k, len: 0, speed: 0 });
+    const p = this.p, k = this.g.brush; if (this.wiping) { this.mode = 'wipe'; this.wipeAt(); return; } let q = this.spotAt(p.sx, p.sy); if (!q && this.nest && k < 2) { this.mode = null; this.g.ui.toast('Paint inside the tunnels, or out on the ground', 'info', { x: p.x, y: p.y }); return; } if (!q) { this.mode = 'pan'; return; }
+    if (q.p < 0) { const r = this.placeAt(p.sx, p.sy); if (r < 0) { this.mode = null; return; } q = { ...q, p: r }; }
+    this.picked = -1; this.mode = 'paint'; this.fed = []; this.bx = p.sx; this.by = p.sy; this.fast = 0; this.dry = false; const top = this.nest && q.z && roomOf(q.p) === DOOR ? hillAt(hillOf(q.p)) : null;
+    this.stroke = new Stroke(this.war, k, top ? { p: patchOf(q.p), z: 0, x: top[0], y: top[1] } : q); if (top) this.stroke.to(q); this.g.audio?.brush('start', { type: k, len: 0, speed: 0 });
   }
-  /** The stroke goes from place to place. Going back over the last one takes it off again. */
-  extend(dx, dy) {
-    const s = this.stroke, l = s.list, at = this.placeAt(this.p.x, this.p.y), last = l[l.length - 1], n = this.ndc(this.p.x, this.p.y), W = this.war; if (!this.nest) { const q = this.map.at(n[0], n[1]); if (q) { s.x = q[0]; s.y = q[1]; } }
-    s.len += Math.hypot(dx, dy) / 32; this.g.audio?.brush('move', { type: s.k, len: s.len, speed: Math.min(30, Math.hypot(dx, dy)) }); if (at < 0 || at === last) return; if (at === l[l.length - 2]) { l.pop(); return; } const room4 = (k) => PAINT[s.k] * (l.length - (s.k === KEEP ? 0 : 1) + k) <= W.S.scent + .01;
-    if (s.k === KEEP) { if (!l.includes(at)) room4(2) ? l.push(at) : (s.why = 'scent'); return; } if (l.includes(at)) return;
-    if (s.k === DIG) { const e = EDGE[last].get(at); if (e && e.wall && !W.S.open[ekey(last, at)]) room4(1) ? l.push(at) : (s.why = 'scent'); else if (e) s.why = 'dug'; return; }
-    if (W.pass(last, at)) { room4(1) ? l.push(at) : (s.why = 'scent'); return; } const e = EDGE[last].get(at); if (e && e.wall) s.why = 'wall'; const way = W.path(last, at); if (way && way.length <= 3 && !way.slice(1).some((p) => l.includes(p))) for (const p of way.slice(1)) room4(1) ? l.push(p) : (s.why = 'scent');
+  /** Bring the brush to a point of the screen, touching everything on the way. */
+  brushTo(x, y) {
+    const s = this.stroke, n = Math.min(80, Math.ceil(Math.hypot(x - this.bx, y - this.by) / 6)), ox = this.bx, oy = this.by; for (let i = 1; i <= n && !this.dry; i++) { const q = this.spotAt(ox + (x - ox) * i / n, oy + (y - oy) * i / n); if (q && !s.to(q)) { this.dry = true; this.g.audio?.brush('empty', { type: s.k }); this.hud.empty(); } } this.bx = x; this.by = y;
+  }
+  /** Every frame of a stroke. The brush glides after the pointer, and the view glides along at the edge of the screen. */
+  glide(dt) {
+    const x = this.p.x, y = this.p.y, L = this.fed, k = Math.max(1, L.length), sm = 1 - Math.exp(-dt / k * (this.g.settings.smooth > .01 ? 40 - 26 * this.g.settings.smooth : 400)), ex = x < 46 ? 1 : x > innerWidth - 46 ? -1 : 0, ey = y < 40 ? 1 : y > innerHeight - 26 ? -1 : 0;
+    if (ex || ey) this.panPx(ex * dt * 320, ey * dt * 320); const ox = this.bx, oy = this.by; for (let i = 0; i < k; i++) { const c = i < k - 1 ? L[i] : [x, y]; this.brushTo(this.bx + (c[0] - this.bx) * sm, this.by + (c[1] - this.by) * sm); } L.length = 0;
+    this.fast += (Math.hypot(this.bx - ox, this.by - oy) / 34 / Math.max(dt, .004) - this.fast) * .2; if (!this.dry) this.g.audio?.brush('move', { type: this.stroke.k, len: this.stroke.len, speed: this.fast });
   }
   commit() {
-    const s = this.stroke, W = this.war, U = this.g.ui; this.stroke = null; const n = W.stroke(s.k, s.list); this.g.audio?.brush('end', { type: s.k, len: n ? s.len : 0, speed: 0 }); if (!n || s.why === 'scent') { if (s.why === 'scent' || W.S.scent < PAINT[s.k]) { this.hud.empty(); return; } if (n) return; U.toast(s.k === DIG ? (s.why === 'dug' ? 'There is already a way through here' : 'Drag Dig across a wall, from your side to the other') : s.why === 'wall' ? 'There is a wall. Dig scent makes a hole in it' : 'Drag from one place to the next', 'bad'); return; }
-    this.laid = { ...this.laid, [s.k]: 1 }; if (s.k < 2) { const a = s.list[0], have = W.base(a, 0, s.k) || W.here(a, 0, s.k), fed = Object.values(W.S.trails).some((t) => !t.c && t.k === s.k && t.b === a); if (!have && !fed) U.toast(`No ${s.k ? 'guards' : 'foragers'} at ${isRoom(a) ? low(nameOf(a)) : nameOf(a)}. Start where they are standing`, 'bad'); }
-    if (s.k === DIG && !W.base(s.list[0], 0, 0) && !W.base(s.list[0], 0, 1)) U.toast('Nobody is there to dig yet. Lead some ants to this side of the wall', 'bad'); if (!this.nest) for (const p of s.list.slice(1)) if (p < NP) this.map.burst(PATCH[p].x, PATCH[p].y, 4, [0xffcf1f, 0xff5d8f, 0x35cdbb, 0xc3b2ff][s.k], 1.2, .1);
+    const s = this.stroke, W = this.war, U = this.g.ui, at = { x: this.p.x, y: this.p.y }; if (!this.dry) this.brushTo(this.p.x, this.p.y); this.stroke = null; const first = s.segs[0].p, len = s.len, { n, some } = s.done(); this.g.audio?.brush('end', { type: s.k, len: some ? len : 0, speed: 0 });
+    if (!some) { if (s.why === 'scent' || W.S.scent < PAINT[s.k]) this.hud.empty(); else if (s.k === DIG) U.toast(s.why === 'dug' ? 'There is already a way through here' : 'Drag Dig across a wall, from your side to the other', 'bad', at); return; }
+    if (s.why === 'wall' && !n) U.toast('There is a wall. Dig scent makes a hole in it', 'bad', at);
+    this.laid = { ...this.laid, [s.k]: 1 }; if (s.k < 2 && n) { const a = s.segs[0].p, have = W.base(a, 0, s.k) || W.here(a, 0, s.k), fed = Object.values(W.S.trails).some((t) => !t.c && t.k === s.k && t.b === a); if (!have && !fed) U.toast(`No ${s.k ? 'guards' : 'foragers'} at ${isRoom(a) ? low(nameOf(a)) : nameOf(a)}. Join the line to your anthill, or to where they are`, 'bad'); }
+    if (s.k === DIG && !W.base(first, 0, 0) && !W.base(first, 0, 1)) U.toast('Nobody is there to dig yet. Lead some ants to this side of the wall', 'bad');
   }
-  wipeAt() { const p = this.placeAt(this.p.x, this.p.y); if (p >= 0) this.wipe(p); }
-  wipe(p) { if (this.war.erase(0, p)) this.g.ui.sound('close'); }
-  tap(p) { if (this.nest) { if (p >= 0 && p < NP) this.leaveNest(); return; } this.picked = p === this.picked ? -1 : p; if (p >= 0) this.g.ui.sound('tap'); }
+  wipeAt() { const q = this.spotAt(this.p.x, this.p.y); if (!q) return; let n = 0; if (q.p >= 0) n = this.war.rub(q.p, q.x, q.y); else for (let r = 0; r < NR; r++) n += this.war.rub(room(this.nest.p, r), q.x, q.y); if (n) this.g.ui.sound('close'); }
+  tap(p) {
+    const { sx, sy } = this.p; if (this.nest ? !this.tapHill(sx, sy) && this.ask(sx, sy) : this.map.view.px > 34 && this.ask(sx, sy)) return; if (this.nest) return;
+    this.picked = p === this.picked ? -1 : p; if (p >= 0) this.g.ui.sound('tap');
+  }
+  /** Another anthill on the grass above: go and look inside, if somebody is there to show the way. */
+  tapHill(x, y) {
+    const W = this.war; for (const k in W.S.nests) {
+      const h = +k, m = this.nest.moundAt(h), p = h % NP; if (!m || Math.abs(m.x - x) > m.r || y > m.y + 6 || y < m.top) continue;
+      if (!W.S.nests[k].c || W.here(p, 0) > 0 || W.S.owner[p] === 0) this.enterNest(h); else this.g.ui.toast(`Get some ants to ${PATCH[p].n} first`, 'bad', { x, y }); return true;
+    } return false;
+  }
+  /** Tap an ant, or your queen, to hear what she is doing. */
+  ask(x, y) {
+    const v = this.nest || this.map, S = this.war.S, U = this.g.ui, say = (t) => { U.sound('tap'); U.toast(t, 'info', { x, y: y - 24 }); return true; }; let best = null, bd = 26;
+    for (const a of S.ants) { let q; if (!this.nest) { if (isRoom(a.p)) continue; q = this.map.project(a.x, a.y, .6); } else if (isRoom(a.p)) { if (hillOf(a.p) !== v.p) continue; q = this.stage.project(1, a.x, a.y, 1); } else { if (!v.sees(a.p)) continue; const [X, G] = v.toLawn(a.x, a.y); q = this.stage.project(0, X, G, .3); } const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; best = a; } }
+    if (this.nest) { const N = S.nests[v.p], q = N && this.stage.project(1, N.x, N.y + 1, 1); if (q && Math.hypot(q.x - x, q.y - y) < 60) return say(N.c ? `The ${COLONY[N.c].tag.toLowerCase()} queen: She bites. Bring plenty of guards` : 'The queen: Making scent for you to paint with'); } if (!best) return false;
+    const a = best, who = a.c ? `${COLONY[a.c].tag} ${a.k ? 'guard' : 'forager'}` : a.k ? 'Guard' : 'Forager', does = a.bite > 0 ? 'Fighting' : a.f ? 'Hauling food home' : a.st === 'go' ? (a.k ? 'Answering the pink trail' : 'Following her nose') : a.k ? 'Holding this spot' : a.p < NP && this.war.homeward(a.p, a.c) ? 'Looking for something to carry' : 'Looking round'; return say(`${who}: ${a.c && !a.bite ? 'Up to no good' : does}`);
+  }
   settle(p) { if (this.war.settle(0, p)) { this.map.sprite('star', PATCH[p].x, PATCH[p].y, 1.6); this.map.burst(PATCH[p].x, PATCH[p].y, 22, 0xc96b45, 3, .16, 3, 1); this.picked = -1; } }
   share(d) { const S = this.war.S; S.share[0] = Math.round(Math.max(.1, Math.min(.8, S.share[0] + d)) * 100) / 100; }
 
@@ -93,7 +118,9 @@ export class WarGame {
   tick(dt) {
     const W = this.war, S = W.S, g = this.g; if (!this.map || !this.hud) return; const K = this.keys, sp = dt * 620, X = (K.has('ArrowRight') || K.has('KeyD') ? 1 : 0) - (K.has('ArrowLeft') || K.has('KeyA') ? 1 : 0), Y = (K.has('ArrowDown') || K.has('KeyS') ? 1 : 0) - (K.has('ArrowUp') || K.has('KeyW') ? 1 : 0); if (X || Y) this.panPx(-X * sp, -Y * sp); if (K.has('Equal') || K.has('NumpadAdd')) this.zoom(1 - dt, innerWidth / 2, innerHeight / 2); if (K.has('Minus') || K.has('NumpadSubtract')) this.zoom(1 + dt, innerWidth / 2, innerHeight / 2);
     this.acc += dt * g.speed; let n = 0; while (this.acc >= STEP && n++ < 24) { this.acc -= STEP; W.step(STEP); } if (this.acc > STEP) this.acc = 0; const ev = W.events; W.events = []; for (const e of ev) this.event(e); this.teach();
+    if (this.mode === 'paint') this.glide(dt);
     if (this.nest) { if (!this.nest.update(W, dt, this.acc, this.stroke)) this.leaveNest(); else this.stage.render(); } if (!this.nest) { this.map.update(W, dt, this.acc, this.stroke || this.hint()); this.map.render(); }
+    g.ui.setCursor({ x: this.p.x, y: this.p.y, brush: g.brush, active: this.mode === 'paint' || this.mode === 'wipe', visible: !g.ui.blocking && this.mode !== 'pan', view: this.nest ? this.stage.view : this.map.view });
     this.hud.update(dt); g.ui.update(dt); this.sound(dt); if (S.over && this.endT >= 0 && (this.endT += dt) > 2.4) { this.endT = -1; this.finish(); } if (!S.over && (this.saveT += dt) > 20 && !this.mode) { this.saveT = 0; this.save(); }
   }
   finish() { const won = this.war.S.over > 0, Pr = this.g.profile, L = this.war.S.level; this.g.dropWar(); if (won) { Pr.wars = { ...Pr.wars, [L]: (Pr.wars?.[L] || 0) + 1 }; this.g.saveProfile(); } this.endLessons(true); if (this.nest) this.leaveNest(); this.hud.end(won); }

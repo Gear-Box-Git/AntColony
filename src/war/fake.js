@@ -16,12 +16,12 @@ export const clockOf = (t) => 140 + (t % 900);
 /** Copies of the war's ants for the drawing, made once per ant and then only updated. */
 export class Cast {
   constructor(zone) { this.zone = zone; this.pool = new Map(); this.n = 0; }
-  /** Fill sim.ants and sim.threats.foes with those of `list` for which ok(a) holds. */
-  fill(sim, list, t, ok) {
-    const A = sim.ants, B = sim.threats.foes, fine = this.zone === 1; A.length = B.length = 0; this.n++;
+  /** Fill sim.ants and sim.threats.foes with those of `list` for which ok(a) holds. With `at` they are added to who is there, after at(q) has moved them. */
+  fill(sim, list, t, ok, at = null) {
+    const A = sim.ants, B = sim.threats.foes, fine = this.zone === 1; if (!at) A.length = B.length = 0; this.n++;
     for (const a of list) {
       if (a.dead || !ok(a)) continue; let q = this.pool.get(a.id); if (!q) this.pool.set(a.id, (q = { id: a.id, zone: this.zone, st: 'go', flip: 0, perk: 0, wet: 0, carry: null }));
-      q.seen = this.n; q.x = a.x; q.y = a.y; q.h = a.h; q.v = a.v; q.face = a.bite > 0 ? 1 : 0; q.perk = fine && a.k && a.bite > 0 ? 1 : 0; q.carry = a.f ? (q.look ||= { k: 'food', look: a.id % 5 }) : null; q.job = JOB[a.k]; q.hat = JOB[a.k];
+      q.seen = this.n; q.x = a.x; q.y = a.y; q.h = a.h; q.v = a.v; if (at) at(q); q.face = a.bite > 0 ? 1 : 0; q.perk = fine && a.k && a.bite > 0 ? 1 : 0; q.carry = a.f ? (q.look ||= { k: 'food', look: a.id % 5 }) : null; q.job = JOB[a.k]; q.hat = JOB[a.k];
       if (a.c) { q.rival = a.c - 1; B.push(q); } else A.push(q);
     }
     if (this.n % 200 === 0) for (const [id, q] of this.pool) if (q.seen !== this.n) this.pool.delete(id);
@@ -36,7 +36,7 @@ export class Paths {
     let sig = ''; for (const q of list) sig += q.key + (q.fresh ? '!' : '') + Math.round(q.s * 24) + (q.fresh ? q.pts.map((p) => p[0].toFixed(1) + p[1].toFixed(1)).join() : '') + ';'; if (sig === this.sig) return; this.sig = sig; const N = this.T.nodes; N.clear();
     for (const q of list) {
       const P = even(q.pts, .8), key = q.key + ':' + P.length; let id = this.ids.get(key); if (!id) { this.ids.set(key, (id = this.next)); this.next += P.length + 1; } let last = null;
-      P.forEach(([x, y], i) => { const o = { id: id + i, o: id + i, t: q.t, z: this.zone, x, y, s: q.s, l: [], fresh: q.fresh ? 1 : 0, d: i, door: false, c: q.c || null }; if (last) { last.l.push(o.id); o.l.push(last.id); } N.set(o.id, o); last = o; });
+      P.forEach(([x, y], i) => { const o = { id: id + i, o: id + i, t: q.t, z: q.z ?? this.zone, x, y, s: q.s, l: [], fresh: q.fresh ? 1 : 0, d: i, door: false, c: q.c || null }; if (last) { last.l.push(o.id); o.l.push(last.id); } N.set(o.id, o); last = o; });
     }
     this.T.ver++;
   }

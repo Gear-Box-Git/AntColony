@@ -20,6 +20,9 @@ const inset = (poly, k) => { const cx = poly.reduce((a, v) => a + v[0], 0) / pol
 const rounded = (p, soft) => { let a = p; for (let k = 0; k < 3; k++) { const o = []; a.forEach((v, i) => { const w = a[(i + 1) % a.length], t = k ? .25 : soft; o.push([v[0] + (w[0] - v[0]) * t, v[1] + (w[1] - v[1]) * t], [w[0] + (v[0] - w[0]) * t, w[1] + (v[1] - w[1]) * t]); }); a = o; } return a; };
 export const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if (b > y !== e > y && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
 
+/** The usual way over the border from patch a to patch b, for trails nobody drew by hand. */
+export function wayOver(a, b, off) { const p = PATCH[a], q = PATCH[b], e = EDGE[a].get(b), g = e.out[e.out.length - 1], dx = q.x - p.x, dy = q.y - p.y, l = hypot(dx, dy) || 1, ox = -dy / l * off, oy = dx / l * off, d = (u, v, k) => { const x = v[0] - u[0], y = v[1] - u[1], m = hypot(x, y) || 1; return [u[0] + x / m * k, u[1] + y / m * k]; }, s = d([p.x, p.y], g, .5), t = d([q.x, q.y], g, .5); return [[s[0] + ox, s[1] + oy], [g[0] + ox * .5, g[1] + oy * .5], [t[0] + ox, t[1] + oy]]; }
+
 export class MapView {
   constructor(renderer, quality = 'high', settings = {}) {
     this.r = renderer; const s = (this.scene = new THREE.Scene()), low = quality === 'low'; s.background = new THREE.Color(0x2c8a63); this.env = makeEnvironment(renderer, { id: 'lawn' }); s.environment = this.env.texture; s.environmentIntensity = .55; s.userData.casters = [];
@@ -105,6 +108,8 @@ export class MapView {
   flyTo(x, y, k = .62) { this.tk = min(this.tk, k); this.tx = x; this.tz = y - 2; this.fence(); }
   /** The spot on the table top under a point of the screen (-1..1). */
   at(nx, ny) { this.ray.setFromCamera(this.v2 ||= new THREE.Vector2(), this.cam); this.v2.set(nx, ny); this.ray.setFromCamera(this.v2, this.cam); const { origin: o, direction: d } = this.ray.ray, t = (TOP - o.y) / d.y; return t > 0 ? [o.x + d.x * t, o.z + d.z * t] : null; }
+  /** What the brush touches there: {p, z, x, y}, or null off the map. */
+  spotAt(nx, ny) { const q = this.at(nx, ny), p = q ? this.placeAt(nx, ny) : -1; return p < 0 ? null : { p, z: 0, x: q[0], y: q[1] }; }
   placeAt(nx, ny) { const q = this.at(nx, ny); if (!q) return -1; for (let i = 0; i < NP; i++) if (inside(PATCH[i].poly, q[0], q[1])) return i; return -1; }
   project(x, y, h = TOP) { const v = this.v.set(x, h, y).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 }; }
 
@@ -117,12 +122,17 @@ export class MapView {
   }
   /** The player's trails in the colours of the brushes, rivals' in their own, and the stroke in hand. */
   trailList(war, stroke) {
-    const S = war.S, L = []; for (const k in S.trails) { const t = S.trails[k]; if (isRoom(t.a) || isRoom(t.b)) continue; L.push({ key: k, t: t.mild ? MILD : t.k, s: t.s, c: t.c ? WAR_COL[t.c] : null, pts: this.way(t.a, t.b, t.c ? .95 : t.mild ? 1 : t.k === GATHER ? .3 : -.3) }); }
-    if (stroke && !stroke.nest) { const l = stroke.list; for (let i = 0; i < l.length - 1; i++) if (!isRoom(l[i]) && !isRoom(l[i + 1])) L.push({ key: 'new' + i, t: stroke.k, s: 1, fresh: 1, pts: this.way(l[i], l[i + 1], SIDE[stroke.k] / 2) }); const e = PATCH[l[l.length - 1]]; if (stroke.k !== 3 && stroke.x !== undefined && e && hypot(stroke.x - e.x, stroke.y - e.y) > .6) L.push({ key: 'tip', t: stroke.k, s: .7, fresh: 1, pts: [[e.x, e.y], [stroke.x, stroke.y]] }); }
-    for (const q in S.keep) { const [c, p] = q.split(':').map(Number); if (c || p >= NP) continue; L.push({ key: 'k' + q, t: 3, s: .35 + .65 * S.keep[q] / 40, pts: ring(PATCH[p]) }); } if (stroke && stroke.k === 3 && !stroke.nest) for (const p of stroke.list) if (p < NP) L.push({ key: 'kn' + p, t: 3, s: 1, pts: ring(PATCH[p]) });
+    const S = war.S, L = []; for (const k in S.trails) {
+      const t = S.trails[k], A = !isRoom(t.a), B = !isRoom(t.b), look = { key: k, t: t.mild ? MILD : t.k, s: t.s, c: t.c ? WAR_COL[t.c] : null }; if (!A && !B) continue;
+      if (t.line) L.push({ ...look, key: k + (t.line[0].length + t.line[1].length), pts: [...(A ? t.line[0] : []), ...(B ? t.line[1] : [])] }); else if (A && B) L.push({ ...look, pts: this.way(t.a, t.b, t.c ? .95 : t.mild ? 1 : t.k === GATHER ? .3 : -.3) });
+    }
+    for (const m of S.marks || []) if (!isRoom(m.p)) L.push({ key: 'm' + m.p + m.k + m.line.length, t: m.k, s: m.s, pts: m.line });
+    if (stroke?.wet) stroke.wet().forEach((w, i) => { if (!w.z) L.push({ key: 'wet' + i, t: stroke.k, s: 1, fresh: 1, pts: w.pts }); });
+    else if (stroke) { const l = stroke.list; for (let i = 0; i < l.length - 1; i++) L.push({ key: 'new' + i, t: stroke.k, s: 1, fresh: 1, pts: this.way(l[i], l[i + 1], SIDE[stroke.k] / 2) }); }
+    for (const q in S.keep) { const [c, p] = q.split(':').map(Number); if (c || p >= NP) continue; L.push({ key: 'k' + q, t: 3, s: .35 + .65 * S.keep[q] / 40, pts: ring(PATCH[p]) }); } if (stroke && stroke.k === 3) for (const p of stroke.list) if (p < NP) L.push({ key: 'kn' + p, t: 3, s: 1, pts: ring(PATCH[p]) });
     return L;
   }
-  way(a, b, off) { const p = PATCH[a], q = PATCH[b], e = EDGE[a].get(b), g = e.out[e.out.length - 1], dx = q.x - p.x, dy = q.y - p.y, l = hypot(dx, dy) || 1, ox = -dy / l * off, oy = dx / l * off, d = (u, v, k) => { const x = v[0] - u[0], y = v[1] - u[1], m = hypot(x, y) || 1; return [u[0] + x / m * k, u[1] + y / m * k]; }, s = d([p.x, p.y], g, 1.5), t = d([q.x, q.y], g, .9); return [[s[0] + ox, s[1] + oy], [g[0] + ox * .5, g[1] + oy * .5], [t[0] + ox, t[1] + oy]]; }
+  way(a, b, off) { return wayOver(a, b, off); }
   colours(S, dt) {
     this.tiles.forEach((t, i) => {
       const o = S.owner[i]; if (o !== t.own) { const first = t.own === -2; t.own = o; t.a.copy(t.rim.material.color); t.b.copy(o >= 0 ? WAR_COL[o] : t.f); t.k = first ? .999 : 0; } if (t.k >= 1) return; t.k = min(1, t.k + dt * 1.8); const e = t.k * t.k * (3 - 2 * t.k); t.rim.material.color.lerpColors(t.a, t.b, e); t.top.material.color.copy(t.f).lerp(t.rim.material.color, .2); t.rim.position.y = t.top.position.y = sin(t.k * PI) * .22;
@@ -130,7 +140,7 @@ export class MapView {
   }
   /** An anthill on every patch that has one, with its flag, and a hole through every wall that has been dug. */
   mounds(S, time) {
-    for (const p in S.nests) { let h = this.hills.get(p); const c = S.nests[p].c; if (!h) { h = new THREE.Group(); const a = new THREE.Mesh(this.hillGeo, this.std), f = new THREE.Mesh(this.flagGeo, new THREE.MeshStandardMaterial({ color: COLONY[c].css, roughness: .5, side: THREE.DoubleSide })); a.castShadow = a.receiveShadow = f.castShadow = true; f.position.set(.95, 2.05, -.5); h.add(a, f); h.f = f; const [x, y] = hillAt(+p); h.position.set(x, .13, y); h.s = S.nests[p].small ? .74 : .92; h.k = 0; this.scene.add(h); this.hills.set(p, h); } h.f.material.color.set(COLONY[c].css); h.k = min(1, h.k + .04); h.scale.setScalar(max(.01, h.s * h.k * (1 + .2 * sin(h.k * PI)))); h.f.rotation.y = sin(time * 1.7 + +p) * .16; }
+    for (const p in S.nests) { let h = this.hills.get(p); const c = S.nests[p].c; if (!h) { h = new THREE.Group(); const a = new THREE.Mesh(this.hillGeo, this.std), f = new THREE.Mesh(this.flagGeo, new THREE.MeshStandardMaterial({ color: COLONY[c].css, roughness: .5, side: THREE.DoubleSide })); a.castShadow = a.receiveShadow = f.castShadow = true; f.position.set(.95, 2.05, -.5); const r = new THREE.Mesh(this.ringGeo ||= new THREE.TorusGeometry(2.02, .17, 10, 40).rotateX(PI / 2).translate(0, .16, 0), f.material); r.castShadow = r.receiveShadow = true; h.add(a, f, r); h.f = f; const [x, y] = hillAt(+p); h.position.set(x, .13, y); h.s = S.nests[p].small ? .86 : 1; h.k = 0; this.scene.add(h); this.hills.set(p, h); } h.f.material.color.set(COLONY[c].css); h.k = min(1, h.k + .04); h.scale.setScalar(max(.01, h.s * h.k * (1 + .2 * sin(h.k * PI)))); h.f.rotation.y = sin(time * 1.7 + +p) * .16; }
     for (const [p, h] of this.hills) if (!S.nests[p]) { h.k -= .05; h.scale.set(h.s, max(.01, h.k) * h.s, h.s); if (h.k <= 0) { this.scene.remove(h); h.f.material.dispose(); this.hills.delete(p); } }
     for (const k in S.open) if (!this.gaps.has(k)) { const [a, b] = k.split('-').map(Number); if (isRoom(a) || isRoom(b)) continue; const e = EDGE[a].get(b), [x, z] = e.out[e.out.length - 1], hz = Math.abs(PATCH[a].x - PATCH[b].x) < Math.abs(PATCH[a].y - PATCH[b].y), B = new Builder(), R = rnd(+a * 31 + +b); B.at(mat(x, .62, hz ? (z < -9 ? -9.5 : -3.85) : z)); B.add(rbox(hz ? 1.5 : .6, .95, hz ? .6 : 1.5, .28), 0x33141f); for (let i = 0; i < 9; i++) B.add(ball(.13 + R() * .15, 7, 5), 0xc96b45, mat((R() - .5) * (hz ? 2.4 : 1.6), -.3, (R() - .5) * (hz ? 1.6 : 2.4))); this.gaps.set(k, this.solid(B)); }
   }
@@ -147,6 +157,6 @@ export class MapView {
   }
 }
 const ring = (p) => { const L = []; for (let i = 0; i <= 14; i++) { const a = i / 14 * PI * 2; L.push([p.x + cos(a) * 2.3, p.y + sin(a) * 1.75]); } return L; };
-function hill() { const B = new Builder(); B.at(mat(0, 0, 0, 0, 0, 0, .82)); B.add(lump(lathe([[2, 0], [1.7, .35], [1.1, .95], [.72, 1.25], [.5, 1.2], [.42, .8], [0, .7]].reverse(), 26), (x, y, z) => (hypot(x, z) > .5 ? sin(x * 6) * sin(z * 6 + y * 4) * .07 : 0)), mix2(0x2a1018, 0xc96b45, (x, y, z) => (hypot(x, z) < .58 && y < 1.2 ? 0 : 1))); B.add(tube([[1, .6, -.6], [1.12, 2.9, -.62]], .06, 4, 6), 0xfff0d8); return B.build(); }
-function flag() { const g = new THREE.PlaneGeometry(1.25, .75, 8, 1).translate(.625, 0, 0), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, sin(P.getX(i) * 4) * .08); g.computeVertexNormals(); return g; }
+export function hill() { const B = new Builder(); B.at(mat(0, 0, 0, 0, 0, 0, .82)); B.add(lump(lathe([[2, 0], [1.7, .35], [1.1, .95], [.72, 1.25], [.5, 1.2], [.42, .8], [0, .7]].reverse(), 26), (x, y, z) => (hypot(x, z) > .5 ? sin(x * 6) * sin(z * 6 + y * 4) * .07 : 0)), mix2(0x2a1018, 0xc96b45, (x, y, z) => (hypot(x, z) < .58 && y < 1.2 ? 0 : 1))); B.add(tube([[1, .6, -.6], [1.12, 2.9, -.62]], .06, 4, 6), 0xfff0d8); return B.build(); }
+export function flag() { const g = new THREE.PlaneGeometry(1.25, .75, 8, 1).translate(.625, 0, 0), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, sin(P.getX(i) * 4) * .08); g.computeVertexNormals(); return g; }
 function checks() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#fffaf2'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#58cdf0b8'; x.fillRect(0, 0, 32, 64); x.fillRect(0, 0, 64, 32); x.fillStyle = '#2f9ddb'; x.fillRect(0, 0, 32, 32); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 3); t.colorSpace = THREE.SRGBColorSpace; return t; }

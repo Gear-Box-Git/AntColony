@@ -156,5 +156,5 @@ export class Input {
   }
 }
 /** Closest dug spot, so a slightly wobbly stroke still follows the tunnel. */
-function near(s, x, y) { for (let r = .3; r <= 1.8; r += .3) for (let a = 0; a < 6.28; a += .52) { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (s.nest.isOpen(X, Y)) return [X, Y]; } return null; }
+export function near(s, x, y) { for (let r = .3; r <= 1.8; r += .3) for (let a = 0; a < 6.28; a += .52) { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (s.nest.isOpen(X, Y)) return [X, Y]; } return null; }
 export { GATHER, GUARD, KEEP };

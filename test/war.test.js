@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { War, LEVELS } from '../src/war/rules.js';
+import { Stroke } from '../src/war/brush.js';
 import { PATCH, NP, PLACES, EDGE, GATHER, GUARD, DIG, KEEP, DOOR, POST, LARDER, QUEEN, NURSERY, room, hillOf, patchId, ekey } from '../src/war/places.js';
 
 const P = patchId, HOME = P('Back lawn'), run = (w, s, dt = 1 / 30) => { for (let i = 0; i < s / dt; i++) w.step(dt); };
@@ -58,4 +59,27 @@ for (const level of Object.keys(LEVELS)) test(`whole wars on ${level} stay sound
 test('a hurt queen does not heal while enemies are in her tunnels', () => {
   const w = quiet(), h = HOME + NP; w.settleNest(h, 1); const N = w.S.nests[h]; w.S.ants = w.S.ants.filter((a) => a.c === 0 && a.k); const a = w.S.ants[0]; a.p = a.b = room(h, POST); a.st = 'idle'; a.w = []; N.hp = 20; w.S.ants = [a]; w.S.nests[h].acc = -1e9; run(w, 5);
   assert.ok(N.hp <= 20, 'she stays hurt'); a.dead = 1; run(w, 5); assert.ok(N.hp > 20, 'then she heals');
+});
+
+// ---- the brush
+const draw = (w, k, ...pts) => { const s = new Stroke(w, k, pts[0]); for (const q of pts.slice(1)) { const [a, b] = [s.tip, q]; for (let i = 1; i <= 30; i++) { const x = a.x + (b.x - a.x) * i / 30, y = a.y + (b.y - a.y) * i / 30, p = PATCH.findIndex((r) => inPoly(r.poly, x, y)); if (p >= 0) s.to({ p, z: 0, x, y }); } } return s; };
+const inPoly = (l, x, y) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [a, b] = l[i], [d, e] = l[j]; if (b > y !== e > y && x < (d - a) * (y - b) / (e - b) + a) c = !c; } return c; };
+const at = (n, dx = 0, dy = 0) => ({ p: P(n), z: 0, x: PATCH[P(n)].x + dx, y: PATCH[P(n)].y + dy });
+
+test('ants walk the very line that was drawn, bends and all', () => {
+  const w = quiet(), s = draw(w, GATHER, at('Back lawn'), at('Back lawn', 3, -1), at('Picnic', 3, 1), at('Picnic', -2, 0)); assert.deepEqual(s.list, [HOME, P('Picnic')]); const cost = s.cost; assert.ok(cost > 5 && cost < 20); const had = w.S.scent; s.done(); assert.ok(Math.abs(had - cost - w.S.scent) < .01, 'and it costs what the bar said');
+  const t = w.S.trails[`0:${HOME}>${P('Picnic')}:0`], line = [...t.line[0], ...t.line[1]]; assert.ok(line.some(([x]) => x > PATCH[HOME].x + 2.4)); let far = 0, seen = 0;
+  for (let i = 0; i < 400; i++) { w.step(1 / 30); for (const a of w.S.ants) if (!a.c && !a.k && a.st === 'go' && a.w.length > 2 && a.p === P('Picnic') && a.y > PATCH[a.p].y + .6) { seen++; far = Math.max(far, Math.min(...line.map((v) => Math.hypot(v[0] - a.x, v[1] - a.y)))); } } assert.ok(seen > 5, 'somebody walked it'); assert.ok(far < 1.3, `they stay on it (${far.toFixed(2)})`);
+});
+test('a line drawn towards home works too, and the brush runs dry when the scent does', () => {
+  const w = quiet(); draw(w, GATHER, at('Picnic'), at('Back lawn')).done(); assert.ok(w.S.trails[`0:${HOME}>${P('Picnic')}:0`], 'it leads out from the anthill');
+  w.S.scent = 3; const s = draw(w, GUARD, at('Back lawn'), at('Picnic')); assert.ok(s.dry); assert.ok(s.cost <= 3.01); s.done(); assert.ok(w.S.scent >= 0);
+});
+test('a line never goes through a wall, only through the door', () => {
+  const w = quiet(), s = draw(w, GUARD, at('Patio'), at('Kitchen', 3)); assert.deepEqual(s.list, [P('Patio'), P('Kitchen')]); const g = EDGE[P('Patio')].get(P('Kitchen')).out[0]; assert.ok(s.segs[0].pts.some((v) => v[0] === g[0] && v[1] === g[1]), 'by way of the gap');
+  const u = draw(w, GUARD, at('Pantry'), at('Flower bed')); assert.ok(!u.list.includes(P('Flower bed')) || u.list.length > 2);
+});
+test('a pink line inside one square brings the guards to its end, and it can be rubbed out', () => {
+  const w = quiet(); army(w, HOME, 0, 6); const e = at('Back lawn', -2.4, -1.5); draw(w, GUARD, at('Back lawn', 2, 0), e).done(); run(w, 14); const g = w.S.ants.filter((a) => !a.c && a.k && a.p === HOME); assert.ok(g.filter((a) => Math.hypot(a.x - e.x, a.y - e.y) < 2.6).length > g.length * .5, 'most stand there');
+  assert.equal(w.S.marks.length, 1); assert.equal(w.rub(HOME, e.x, e.y), 1); assert.equal(w.S.marks.length, 0); const o = War.load(JSON.parse(w.save())); run(o, 1);
 });

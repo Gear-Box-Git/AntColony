@@ -37,8 +37,8 @@ export const room = (hill, r) => NP + hill * NR + r, isRoom = (p) => p >= NP, hi
 export const nameOf = (p) => (isRoom(p) ? ROOMS[roomOf(p)].n : PATCH[p].n);
 export const ekey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
-/** Where hill h stands: the first left of the middle of its patch, the second right of it. */
-export const hillAt = (h) => { const P = PATCH[h % NP], d = P.rect ? Math.min(2.2, (P.rect[2] - P.rect[0]) * .25) : 2.2; return [P.x + (h < NP ? -d : d), P.y - .3]; };
+/** Where hill h stands, near the front of its patch: the first on the left, the second on the right. */
+export const hillAt = (h) => { const P = PATCH[h % NP], d = P.rect ? Math.min(2.2, (P.rect[2] - P.rect[0]) * .25) : 2.2; return [P.x + (h < NP ? -d : d), P.y + 1.2]; };
 
 /** EDGE[a] = Map b -> {out: points walked before the border, into: points after it, wall}. The last point of `out` is on the border. */
 export const EDGE = Array.from({ length: PLACES }, () => new Map());

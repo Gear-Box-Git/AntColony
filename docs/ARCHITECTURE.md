@@ -63,5 +63,6 @@ Loaded only when somebody plays it. `rules.js` is the whole game without graphic
 
 - `places.js`: 25 squares, `NH = 50` anthill slots (slot `h` stands on square `h % NP`) and five rooms under each. A place number is a square below `NP` and a room above it.
 - `rules.js`: ants, trails, fights, anthills, the rivals' `think(c)`. It emits events, which `war.js` turns into sound and sparks.
+- `brush.js`: a stroke of the brush, from pointer to trail. A trail the player drew keeps its points in `trail.line`, `S.post` is where guards gather, and `S.marks` holds lines inside one square.
 - `mapview.js` and `nestview.js`: the map and the cutaway. `fake.js` gives them just enough of a sim to reuse the game's ants, creatures and trails.
 - `hud.js`: cards, tags and sheets. `war.js`: input, lessons, warnings and saving.
